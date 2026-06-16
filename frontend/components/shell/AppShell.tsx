@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { SMOOTH } from "@/lib/motion";
 import { useUI } from "@/store/ui";
 
+import { NotificationsWatcher } from "./NotificationsWatcher";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
@@ -47,6 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Topbar />
         <main className="min-h-0 flex-1">{children}</main>
       </div>
+
+      <NotificationsWatcher />
     </div>
   );
 }

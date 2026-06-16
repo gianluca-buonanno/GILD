@@ -28,6 +28,8 @@ BLOBS_DIR: Path = GILD_HOME / "blobs"
 DOCUMENTS_DIR: Path = GILD_HOME / "documents"
 EXPORTS_DIR: Path = GILD_HOME / "exports"
 LOGS_DIR: Path = GILD_HOME / "logs"
+WORKSPACE_DIR: Path = GILD_HOME / "workspace"  # the agent's fs/shell sandbox root
+SKILLS_DIR: Path = GILD_HOME / "skills"  # markdown + frontmatter procedures
 
 _ALL_DIRS = (
     GILD_HOME,
@@ -37,6 +39,8 @@ _ALL_DIRS = (
     DOCUMENTS_DIR,
     EXPORTS_DIR,
     LOGS_DIR,
+    WORKSPACE_DIR,
+    SKILLS_DIR,
 )
 
 

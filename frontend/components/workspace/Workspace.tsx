@@ -10,13 +10,55 @@ const CookbookPanel = dynamic(
   () => import("@/components/cookbook/CookbookPanel").then((m) => ({ default: m.CookbookPanel })),
   { ssr: false },
 );
+const MemoryPanel = dynamic(
+  () => import("@/components/memory/MemoryPanel").then((m) => ({ default: m.MemoryPanel })),
+  { ssr: false },
+);
+const AgentPanel = dynamic(
+  () => import("@/components/agent/AgentPanel").then((m) => ({ default: m.AgentPanel })),
+  { ssr: false },
+);
+const ComparePanel = dynamic(
+  () => import("@/components/compare/ComparePanel").then((m) => ({ default: m.ComparePanel })),
+  { ssr: false },
+);
+const DocumentsPanel = dynamic(
+  () => import("@/components/documents/DocumentsPanel").then((m) => ({ default: m.DocumentsPanel })),
+  { ssr: false },
+);
+const NotesPanel = dynamic(
+  () => import("@/components/notes/NotesPanel").then((m) => ({ default: m.NotesPanel })),
+  { ssr: false },
+);
+const TasksPanel = dynamic(
+  () => import("@/components/tasks/TasksPanel").then((m) => ({ default: m.TasksPanel })),
+  { ssr: false },
+);
+const ResearchPanel = dynamic(
+  () => import("@/components/research/ResearchPanel").then((m) => ({ default: m.ResearchPanel })),
+  { ssr: false },
+);
 
 export function Workspace() {
   const view = useUI((s) => s.activeView);
 
   switch (view) {
+    case "agent":
+      return <AgentPanel />;
     case "cookbook":
       return <CookbookPanel />;
+    case "memory":
+      return <MemoryPanel />;
+    case "compare":
+      return <ComparePanel />;
+    case "documents":
+      return <DocumentsPanel />;
+    case "notes":
+      return <NotesPanel />;
+    case "tasks":
+      return <TasksPanel />;
+    case "research":
+      return <ResearchPanel />;
     default:
       return <ChatPanel />;
   }

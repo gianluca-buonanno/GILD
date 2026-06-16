@@ -8,8 +8,10 @@ app is one process on http://127.0.0.1:8000.
 from __future__ import annotations
 
 import tomllib
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,13 +24,16 @@ from .db.settings import get_setting
 from .kernel.events import EventBus
 from .kernel.jobs import JobRegistry
 from .kernel.loader import discover
-from .kernel.registry import ProviderRegistry, ToolRegistry
+from .kernel.registry import ProviderRegistry
 from .kernel.routes import router as kernel_router
 from .log import get_logger, setup_logging
+from .mcp.client import connect_servers, load_config
 from .net import make_client, set_locked, set_offline
 from .paths import ensure_dirs
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
+from .tools.base import ToolRegistry
+from .tools.builtin import build_core_tools
 
 settings = get_settings()
 log = get_logger("gild.main")
@@ -77,7 +82,13 @@ async def lifespan(app: FastAPI):
     providers.register(OllamaProvider(app.state.http, settings.ollama_base_url))
     _load_toml_providers(app.state.http, providers)
     app.state.providers = providers
-    app.state.tools = ToolRegistry()
+
+    tools = ToolRegistry()
+    tools.register_all(build_core_tools())
+    for _m in MANIFESTS:
+        tools.register_all(getattr(_m, "tools", []) or [])
+    app.state.tools = tools
+
     app.state.events = EventBus()
     app.state.jobs = JobRegistry()
     app.state.manifests = MANIFESTS
@@ -90,15 +101,42 @@ async def lifespan(app: FastAPI):
     set_offline(offline)
     set_locked(locked)
 
+    # Connect external MCP servers (if any configured) and register their tools.
+    app.state.mcp_stack = AsyncExitStack()
+    try:
+        mcp_count = await connect_servers(load_config(), tools, app.state.mcp_stack)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("MCP init failed: %s", exc)
+        mcp_count = 0
+
+    # In-process scheduler for reminders + cron-style agent tasks (Phase 5).
+    scheduler = AsyncIOScheduler()
+    scheduler.start()
+    app.state.scheduler = scheduler
+    for _m in MANIFESTS:
+        _setup = getattr(_m, "setup", None)
+        if _setup:
+            try:
+                await _setup(app)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("module '%s' setup failed: %s", _m.id, exc)
+
     log.info(
-        "GILD ready — modules: %s | offline=%s locked=%s",
+        "GILD ready — modules: %s | tools: %d (+%d MCP) | offline=%s locked=%s",
         [m.id for m in MANIFESTS],
+        len(tools.all()),
+        mcp_count,
         offline,
         locked,
     )
     try:
         yield
     finally:
+        try:
+            app.state.scheduler.shutdown(wait=False)
+        except Exception:
+            pass
+        await app.state.mcp_stack.aclose()
         await app.state.http.aclose()
 
 

@@ -10,8 +10,9 @@ from collections.abc import AsyncIterator
 import httpx
 import orjson
 
+from ..db.base import new_ulid
 from ..log import get_logger
-from ..streaming.schema import ErrorFrame, Frame, TokenFrame, UsageFrame
+from ..streaming.schema import ErrorFrame, Frame, TokenFrame, ToolCallFrame, UsageFrame
 from .base import ChatRequest, ModelInfo, ProviderCaps
 
 log = get_logger("gild.providers.ollama")
@@ -132,3 +133,63 @@ class OllamaProvider:
         resp = await self._client.post(f"{self.base_url}/api/show", json={"model": ref})
         resp.raise_for_status()
         return resp.json()
+
+    async def agent_stream(
+        self,
+        model: str,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        options: dict | None = None,
+    ) -> AsyncIterator[Frame]:
+        """Stream a tool-calling turn: yields TokenFrame for content and ToolCallFrame for calls."""
+        payload: dict = {"model": model, "messages": messages, "stream": True, "options": options or {}}
+        if tools:
+            payload["tools"] = tools
+        try:
+            async with self._client.stream(
+                "POST", f"{self.base_url}/api/chat", json=payload
+            ) as resp:
+                if resp.status_code != 200:
+                    body = (await resp.aread()).decode("utf-8", "replace")
+                    yield ErrorFrame(message=f"Ollama {resp.status_code}: {body[:300]}")
+                    return
+                async for line in resp.aiter_lines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = orjson.loads(line)
+                    except orjson.JSONDecodeError:
+                        continue
+                    if obj.get("error"):
+                        yield ErrorFrame(message=str(obj["error"]), code="provider")
+                        return
+                    msg = obj.get("message") or {}
+                    if msg.get("content"):
+                        yield TokenFrame(content=msg["content"])
+                    for tc in msg.get("tool_calls") or []:
+                        fn = tc.get("function") or {}
+                        raw_args = fn.get("arguments")
+                        if isinstance(raw_args, str):
+                            try:
+                                raw_args = orjson.loads(raw_args)
+                            except orjson.JSONDecodeError:
+                                raw_args = {}
+                        yield ToolCallFrame(
+                            id=tc.get("id") or new_ulid(),
+                            name=fn.get("name") or "",
+                            args=raw_args or {},
+                        )
+                    if obj.get("done"):
+                        dur = obj.get("total_duration")
+                        yield UsageFrame(
+                            prompt_tokens=obj.get("prompt_eval_count"),
+                            completion_tokens=obj.get("eval_count"),
+                            total_duration_ms=(dur / 1e6) if dur else None,
+                        )
+                        return
+        except httpx.ConnectError:
+            yield ErrorFrame(
+                message="Can't reach Ollama at 127.0.0.1:11434 — is the service running?",
+                code="provider_unreachable",
+            )

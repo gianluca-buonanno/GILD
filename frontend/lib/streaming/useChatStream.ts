@@ -21,6 +21,7 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
 
   const sessionIdRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -58,6 +59,7 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
   const newChat = useCallback(() => {
     abortRef.current?.abort();
     sessionIdRef.current = null;
+    setSessionId(null);
     setMessages([]);
     setError(null);
   }, []);
@@ -101,7 +103,10 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
           } else if (frame.type === "error") {
             setError(frame.message);
           } else if (frame.type === "done") {
-            if (frame.session_id) sessionIdRef.current = frame.session_id;
+            if (frame.session_id) {
+              sessionIdRef.current = frame.session_id;
+              setSessionId(frame.session_id);
+            }
             cancelRaf();
             flush();
             if (frame.message_id) {
@@ -118,6 +123,10 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
       } finally {
         cancelRaf();
         flush();
+        // Drop the assistant bubble if nothing ever streamed (e.g. error / no model).
+        setMessages((prev) =>
+          prev.filter((m) => !(m.id === assistantId && m.role === "assistant" && m.content === "")),
+        );
         setStreaming(false);
         abortRef.current = null;
       }
@@ -132,5 +141,5 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
     };
   }, [cancelRaf]);
 
-  return { messages, streaming, error, send, stop, newChat };
+  return { messages, streaming, error, sessionId, send, stop, newChat };
 }

@@ -20,12 +20,8 @@ type NavModule = {
 
 // Roadmap preview — purely visual; live items come from the module registry.
 const COMING_SOON = [
-  { id: "agent", title: "Agent" },
-  { id: "compare", title: "Compare" },
-  { id: "documents", title: "Documents" },
-  { id: "memory", title: "Memory" },
-  { id: "notes", title: "Notes & Tasks" },
-  { id: "research", title: "Deep Research" },
+  { id: "calendar", title: "Calendar" },
+  { id: "email", title: "Email" },
 ];
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {

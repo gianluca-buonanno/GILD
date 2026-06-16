@@ -142,6 +142,34 @@ export const Research = (p: IconProps) => (
   </Svg>
 );
 
+export const Tasks = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4 5.5l1.1 1.1L7.5 4.2M4 11.5l1.1 1.1L7.5 10.2M4 17.5l1.1 1.1L7.5 16.2" />
+  </Svg>
+);
+
+export const Bell = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+  </Svg>
+);
+
+export const Calendar = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4.5" width="18" height="16" rx="2" />
+    <path d="M3 9h18M8 3v3M16 3v3" />
+  </Svg>
+);
+
+export const Email = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M4 7l8 6 8-6" />
+  </Svg>
+);
+
 const MAP: Record<string, (p: IconProps) => ReactElement> = {
   chat: ChatIcon,
   cookbook: Cookbook,
@@ -150,7 +178,10 @@ const MAP: Record<string, (p: IconProps) => ReactElement> = {
   documents: Documents,
   memory: Memory,
   notes: Notes,
+  tasks: Tasks,
   research: Research,
+  calendar: Calendar,
+  email: Email,
   sparkles: Sparkles,
 };
 

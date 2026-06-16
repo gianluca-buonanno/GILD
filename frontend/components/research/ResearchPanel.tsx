@@ -1,0 +1,108 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { Markdown } from "@/components/chat/Markdown";
+import { GlassButton } from "@/components/glass/GlassButton";
+import { GlassPanel } from "@/components/glass/GlassPanel";
+import { Research as ResearchIcon, Send, Stop } from "@/components/icons";
+import { getJSON } from "@/lib/api";
+import { useResearch } from "@/lib/streaming/useResearch";
+
+type RunMeta = { id: string; query: string; status: string; created_at: string };
+type FullRun = { run: { query: string; status: string; report: string }; steps: { kind: string; title: string; detail: string }[] };
+
+export function ResearchPanel() {
+  const qc = useQueryClient();
+  const { data: runs = [] } = useQuery({ queryKey: ["research-runs"], queryFn: () => getJSON<RunMeta[]>("/api/m/research/list") });
+  const r = useResearch();
+  const [query, setQuery] = useState("");
+
+  const start = async () => {
+    if (!query.trim() || r.running) return;
+    await r.run(query);
+    qc.invalidateQueries({ queryKey: ["research-runs"] });
+  };
+
+  const openRun = async (run: RunMeta) => {
+    if (run.status === "running") {
+      r.reconnect(run.id);
+      return;
+    }
+    const d = await getJSON<FullRun>(`/api/m/research/get/${run.id}`);
+    r.setSteps(d.steps.map((s) => ({ kind: s.kind, title: s.title, detail: s.detail })));
+    r.setReport(d.run.report);
+  };
+
+  return (
+    <GlassPanel className="flex h-full overflow-hidden">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--glass-stroke)]">
+        <div className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-3 py-3">
+          <ResearchIcon className="text-accent" />
+          <span className="text-sm font-semibold text-ink">Research</span>
+        </div>
+        <div className="flex-1 overflow-y-auto p-2">
+          {runs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No runs yet.</p>}
+          {runs.map((run) => (
+            <button key={run.id} onClick={() => openRun(run)} className="block w-full truncate rounded-xl px-2 py-2 text-left text-sm text-ink hover:bg-[var(--accent-soft)]">
+              <span className="text-[10px] text-ink-soft">{run.status}</span>
+              <div className="truncate">{run.query}</div>
+            </button>
+          ))}
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          {r.steps.length === 0 && !r.report && (
+            <div className="grid h-full place-items-center px-6 text-center text-sm text-ink-soft">
+              Ask a research question — GILD will search the web, read sources, and write a cited report.
+            </div>
+          )}
+          {r.steps.length > 0 && (
+            <div className="tile space-y-1 p-3">
+              {r.steps.map((s, i) => (
+                <div key={i} className="flex items-center gap-2 text-[13px]">
+                  <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase" style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}>{s.kind}</span>
+                  <span className="text-ink">{s.title}</span>
+                  {r.running && i === r.steps.length - 1 && <span className="text-[11px] text-ink-soft">…</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {r.error && <div className="rounded-full bg-rose-500/15 px-4 py-2 text-sm text-rose-300">{r.error}</div>}
+          {r.report && (
+            <div className="tile p-4 text-[15px] leading-relaxed text-ink">
+              <Markdown content={r.report} />
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-[var(--glass-stroke)] p-3">
+          <div className="tile flex items-end gap-2 p-2">
+            <textarea
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  start();
+                }
+              }}
+              rows={1}
+              placeholder="Research a question…"
+              className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
+            />
+            {r.running ? (
+              <GlassButton accent onClick={r.stop} aria-label="Stop"><Stop /></GlassButton>
+            ) : (
+              <GlassButton accent onClick={start} disabled={!query.trim()} aria-label="Research"><Send /></GlassButton>
+            )}
+          </div>
+          <p className="px-2 pt-1.5 text-center text-[11px] text-ink-soft/60">Multi-step · cited · needs network (blocked in Local-only)</p>
+        </div>
+      </div>
+    </GlassPanel>
+  );
+}

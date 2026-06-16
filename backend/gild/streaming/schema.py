@@ -38,6 +38,25 @@ class UsageFrame(BaseModel):
     total_duration_ms: float | None = None
 
 
+class ProgressFrame(BaseModel):
+    """Long-operation progress (model pulls, deep-research steps, batch jobs)."""
+
+    type: Literal["progress"] = "progress"
+    status: str = ""
+    completed: int | None = None
+    total: int | None = None
+    percent: float | None = None
+
+
+class ApprovalRequestFrame(BaseModel):
+    """Agent pauses for the user to approve a dangerous tool call (approve-each gate)."""
+
+    type: Literal["approval_request"] = "approval_request"
+    call_id: str
+    name: str
+    args: dict[str, Any] = {}
+
+
 class ErrorFrame(BaseModel):
     type: Literal["error"] = "error"
     message: str
@@ -48,8 +67,16 @@ class DoneFrame(BaseModel):
     type: Literal["done"] = "done"
     session_id: str | None = None
     message_id: str | None = None
+    model: str | None = None
 
 
 Frame = (
-    TokenFrame | ToolCallFrame | ToolResultFrame | UsageFrame | ErrorFrame | DoneFrame
+    TokenFrame
+    | ToolCallFrame
+    | ToolResultFrame
+    | UsageFrame
+    | ProgressFrame
+    | ApprovalRequestFrame
+    | ErrorFrame
+    | DoneFrame
 )

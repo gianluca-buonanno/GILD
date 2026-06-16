@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { postJSON } from "@/lib/api";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
 
@@ -51,8 +52,25 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
 
 export function ChatPanel() {
   const { model, options } = useChatModel();
-  const { messages, streaming, error, send, stop, newChat } = useChatStream(model, options);
+  const { messages, streaming, error, sessionId, send, stop, newChat } = useChatStream(model, options);
   const [input, setInput] = useState("");
+  const [distillMsg, setDistillMsg] = useState<string | null>(null);
+  const [distilling, setDistilling] = useState(false);
+
+  const distill = async () => {
+    if (!sessionId || distilling || streaming) return;
+    setDistilling(true);
+    setDistillMsg(null);
+    try {
+      const created = await postJSON<unknown[]>("/api/m/memory/distill", { session_id: sessionId });
+      setDistillMsg(created.length ? `Saved ${created.length} to memory` : "Nothing new to save");
+    } catch {
+      setDistillMsg("Distill failed");
+    } finally {
+      setDistilling(false);
+      window.setTimeout(() => setDistillMsg(null), 3000);
+    }
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
@@ -81,13 +99,25 @@ export function ChatPanel() {
         <Sparkles className="text-accent" />
         <h1 className="text-sm font-semibold text-ink">Chat</h1>
         <ModelPicker />
-        <button
-          onClick={newChat}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-          style={{ background: "var(--glass-fill-strong)" }}
-        >
-          <Plus size={15} /> New chat
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
+          <button
+            onClick={distill}
+            disabled={!sessionId || streaming || distilling}
+            title="Distill this chat into long-term memory"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink disabled:opacity-40"
+            style={{ background: "var(--glass-fill-strong)" }}
+          >
+            <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
+          </button>
+          <button
+            onClick={newChat}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
+            style={{ background: "var(--glass-fill-strong)" }}
+          >
+            <Plus size={15} /> New chat
+          </button>
+        </div>
       </header>
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">

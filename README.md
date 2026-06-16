@@ -4,7 +4,9 @@ A self-hosted, **local-first, privacy-first** AI workspace. Your models, your da
 no cloud fees, no data leaving your machine. Think ChatGPT/Claude's UX, self-hosted, with a bright
 **Frutiger Aero / liquid-glass** interface.
 
-> Status: **Phase 1 — The Shell** (Frutiger Aero shell + FastAPI + streaming Ollama chat).
+> Status: **All 5 phases complete.** Chat · Cookbook (model fit + pull) · Memory (hybrid recall) ·
+> Agent (tools + approve-each) · MCP · Skills · Documents (versioned AI edits) · Compare (blind N-way) ·
+> Notes (reminders) · Tasks (scheduled AI) · Deep Research (cited) · privacy network toggle. See `docs/PHASE*.md`.
 
 ## What's here
 

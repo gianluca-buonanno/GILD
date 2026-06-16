@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     default_model: str = "llama3.2:3b"
 
+    # Notifications (ntfy channel) — empty topic disables the ntfy push
+    ntfy_server: str = "https://ntfy.sh"
+    ntfy_topic: str = ""
+
     # Dev CORS origins (the Next dev server hits FastAPI directly for clean SSE).
     cors_origins: list[str] = [
         "http://127.0.0.1:3000",

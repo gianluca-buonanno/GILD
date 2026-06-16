@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from ..db.settings import set_setting
 from ..net import get_locked, get_offline, set_locked, set_offline
+from ..notify import list_unread, mark_all_read, mark_read
 from .capabilities import build_capabilities
 
 router = APIRouter()
@@ -68,6 +69,11 @@ async def hardware() -> dict:
     return {"phase": 2, "note": "hardware probe is at /api/m/cookbook/scan"}
 
 
+@router.get("/tools")
+async def tools(request: Request) -> list[dict]:
+    return request.app.state.tools.specs()
+
+
 # ── Network mode (privacy kill-switch) ────────────────────────────────────────
 
 class NetworkBody(BaseModel):
@@ -103,3 +109,24 @@ async def set_network_lock(body: LockBody) -> dict:
     set_locked(body.locked)
     await set_setting("network.locked", body.locked)
     return _network_state()
+
+
+# ── Notifications (reminders, scheduled-task results) ─────────────────────────
+
+class ReadBody(BaseModel):
+    ids: list[str] = []
+    all: bool = False
+
+
+@router.get("/notifications")
+async def notifications() -> list[dict]:
+    return await list_unread()
+
+
+@router.post("/notifications/read")
+async def notifications_read(body: ReadBody) -> dict:
+    if body.all:
+        await mark_all_read()
+    elif body.ids:
+        await mark_read(body.ids)
+    return {"ok": True}

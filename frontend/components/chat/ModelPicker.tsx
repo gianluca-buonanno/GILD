@@ -24,6 +24,11 @@ export function ModelPicker() {
     );
   }
 
+  // Ensure the current value always has a matching <option> (avoids a blank flash on first load).
+  const optionList = installed.some((m) => m.id === model)
+    ? installed
+    : [{ id: model, name: model, classification: "", gpu_layers: 0, ctx: null }, ...installed];
+
   return (
     <div className="relative">
       <select
@@ -33,7 +38,7 @@ export function ModelPicker() {
         className="appearance-none rounded-full border border-[var(--glass-stroke)] py-1 pl-3 pr-7 text-[12px] font-medium text-ink outline-none"
         style={{ background: "var(--glass-fill-strong)" }}
       >
-        {installed.map((m) => (
+        {optionList.map((m) => (
           <option key={m.id} value={m.id}>
             {m.name}
             {m.role === "default" ? "  ★" : ""}

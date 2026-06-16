@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -32,3 +33,5 @@ class ModuleManifest:
     nav: NavItem | None = None
     version: str = "0.1.0"
     requires: list[str] = field(default_factory=list)
+    tools: list = field(default_factory=list)  # agent tools contributed to the registry
+    setup: Any = None  # optional async callable(app) run at startup (e.g. register scheduler jobs)

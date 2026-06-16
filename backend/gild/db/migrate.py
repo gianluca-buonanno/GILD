@@ -11,6 +11,7 @@ from __future__ import annotations
 from sqlmodel import SQLModel
 
 from ..log import get_logger
+from ..notify import Notification  # noqa: F401 — register the notifications table
 from .engine import engine
 from .settings import Setting  # noqa: F401 — register the settings table on the metadata
 
