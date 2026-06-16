@@ -29,6 +29,7 @@ class OllamaProvider:
         self.requires_network = False  # loopback
         self._client = client
         self.base_url = base_url.rstrip("/")
+        self._tools_cache: dict[str, bool] = {}
 
     async def list_models(self) -> list[ModelInfo]:
         r = await self._client.get(f"{self.base_url}/api/tags")
@@ -133,6 +134,22 @@ class OllamaProvider:
         resp = await self._client.post(f"{self.base_url}/api/show", json={"model": ref})
         resp.raise_for_status()
         return resp.json()
+
+    async def supports_tools(self, model: str) -> bool:
+        """Whether the model can do native tool-calling. Prefers Ollama's reported
+        capabilities (/api/show), falls back to a family-name heuristic; result is cached.
+        A False here routes the agent to the prompted (Tier B/C) tool-calling path."""
+        if model in self._tools_cache:
+            return self._tools_cache[model]
+        native = any(f in model.lower() for f in _TOOL_FAMILIES)
+        try:
+            caps = (await self.show(model)).get("capabilities")
+            if isinstance(caps, list):
+                native = "tools" in caps
+        except Exception:  # noqa: BLE001 — detection is best-effort; heuristic is the fallback
+            pass
+        self._tools_cache[model] = native
+        return native
 
     async def agent_stream(
         self,

@@ -44,6 +44,15 @@ async def stream(run_id: str) -> StreamingResponse:
     return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
+@router.post("/resume")
+async def resume(body: IdBody, request: Request) -> StreamingResponse:
+    async def gen():
+        async for ev in service.resume_run(request.app, body.id):
+            yield _sse(ev)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
 @router.get("/list")
 async def list_() -> list[dict]:
     return await service.list_runs()

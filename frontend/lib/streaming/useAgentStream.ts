@@ -29,6 +29,7 @@ type AnyFrame = {
   result?: unknown;
   error?: string | null;
   message?: string;
+  status?: string;
 };
 
 export function useAgentStream(model?: string) {
@@ -36,6 +37,7 @@ export function useAgentStream(model?: string) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const run = useCallback(
@@ -44,6 +46,7 @@ export function useAgentStream(model?: string) {
       setTask(content);
       setSteps([]);
       setError(null);
+      setNotice(null);
       setRunning(true);
 
       const ctrl = new AbortController();
@@ -88,6 +91,8 @@ export function useAgentStream(model?: string) {
                   : s,
               ),
             );
+          } else if (f.type === "progress") {
+            setNotice(f.status ?? null);
           } else if (f.type === "error") {
             setError(f.message ?? "agent error");
           }
@@ -123,5 +128,5 @@ export function useAgentStream(model?: string) {
   // Abort the in-flight stream if the panel unmounts (e.g. switching tabs).
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  return { task, steps, running, error, run, approve, stop };
+  return { task, steps, running, error, notice, run, approve, stop };
 }

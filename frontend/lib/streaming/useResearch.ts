@@ -86,9 +86,38 @@ export function useResearch() {
     [consume],
   );
 
+  const resume = useCallback(
+    async (id: string) => {
+      if (running) return;
+      setSteps([]);
+      setReport("");
+      setError(null);
+      setRunId(id);
+      setRunning(true);
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      try {
+        const res = await fetch(`${API_BASE}/api/m/research/resume`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        await consume(res);
+      } catch (e) {
+        const err = e as { name?: string; message?: string };
+        if (err?.name !== "AbortError") setError(err?.message ?? "resume failed");
+      } finally {
+        setRunning(false);
+      }
+    },
+    [running, consume],
+  );
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   // Note: intentionally NO abort-on-unmount here. A research run is server-backed and
   // reconnectable, so switching tabs lets it finish; reconnect_stream tails it from the DB.
-  return { steps, report, running, runId, error, run, reconnect, stop, setSteps, setReport };
+  return { steps, report, running, runId, error, run, reconnect, resume, stop, setSteps, setReport };
 }

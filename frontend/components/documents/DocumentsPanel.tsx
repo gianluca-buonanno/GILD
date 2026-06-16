@@ -2,10 +2,11 @@
 
 import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
+import { unifiedMergeView } from "@codemirror/merge";
 import CodeMirror from "@uiw/react-codemirror";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
@@ -47,6 +48,7 @@ export function DocumentsPanel() {
   const [showVersions, setShowVersions] = useState(false);
   const [versions, setVersions] = useState<Version[]>([]);
   const [instruction, setInstruction] = useState("");
+  const [merged, setMerged] = useState("");
   const suggest = useDocSuggest();
   const saveTimer = useRef<number | null>(null);
 
@@ -82,6 +84,18 @@ export function DocumentsPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showVersions]);
+
+  // Inline diff review: render the suggested doc against the current one as the base, with
+  // per-hunk accept/reject controls. `content` is stable while a suggestion is under review.
+  const mergeExts = useMemo(
+    () => [...exts(doc?.kind ?? "text"), unifiedMergeView({ original: content })],
+    [doc?.kind, content],
+  );
+
+  // Track the merged result (hunk accept/reject + manual edits); default to the whole suggestion.
+  useEffect(() => {
+    if (suggest.suggestion != null) setMerged(suggest.suggestion);
+  }, [suggest.suggestion]);
 
   const save = async (c: string, t: string) => {
     if (!activeId) return;
@@ -130,8 +144,9 @@ export function DocumentsPanel() {
 
   const acceptSuggestion = async () => {
     if (suggest.suggestion == null || !activeId) return;
-    await save(suggest.suggestion, title);
-    setContent(suggest.suggestion);
+    const final = merged || suggest.suggestion; // merged reflects any per-hunk reject/edit
+    await save(final, title);
+    setContent(final);
     suggest.reset();
     setInstruction("");
   };
@@ -205,26 +220,27 @@ export function DocumentsPanel() {
                 <CodeMirror value={content} theme={cmTheme} height="100%" extensions={exts(doc.kind)} onChange={onChange} />
               </div>
             ) : (
-              // AI suggestion review (original | suggested)
+              // AI suggestion review — inline diff against the current document
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="grid min-h-0 flex-1 grid-cols-2 gap-px overflow-hidden bg-[var(--glass-stroke)]">
-                  <div className="flex min-h-0 flex-col bg-[var(--glass-fill-strong)]">
-                    <div className="px-3 py-1.5 text-[11px] font-semibold uppercase text-ink-soft">Current</div>
-                    <div className="min-h-0 flex-1 overflow-auto">
-                      <CodeMirror value={content} theme={cmTheme} height="100%" extensions={exts(doc.kind)} editable={false} />
-                    </div>
-                  </div>
-                  <div className="flex min-h-0 flex-col bg-[var(--glass-fill-strong)]">
-                    <div className="px-3 py-1.5 text-[11px] font-semibold uppercase text-accent">
-                      Suggested {suggest.suggesting ? "(streaming…)" : ""}
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-auto">
-                      <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={exts(doc.kind)} editable={false} />
-                    </div>
-                  </div>
+                <div className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-3 py-1.5">
+                  <span className="text-[11px] font-semibold uppercase text-accent">
+                    {suggest.suggesting ? "Generating revision…" : "Review changes"}
+                  </span>
+                  {!suggest.suggesting && (
+                    <span className="text-[11px] text-ink-soft">
+                      Accept or reject each change inline (or edit), then Accept to save.
+                    </span>
+                  )}
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto bg-[var(--glass-fill-strong)]">
+                  {suggest.suggesting ? (
+                    <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={exts(doc.kind)} editable={false} />
+                  ) : (
+                    <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={mergeExts} onChange={setMerged} />
+                  )}
                 </div>
                 <div className="flex items-center gap-2 border-t border-[var(--glass-stroke)] p-2">
-                  {suggest.error && <span className="text-xs text-rose-400">{suggest.error}</span>}
+                  {suggest.error && <span className="text-xs" style={{ color: "var(--danger)" }}>{suggest.error}</span>}
                   <div className="ml-auto flex gap-2">
                     <GlassButton onClick={() => suggest.reset()} className="h-8 px-3 text-xs">
                       Discard

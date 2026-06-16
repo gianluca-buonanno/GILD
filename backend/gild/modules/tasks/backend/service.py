@@ -1,8 +1,9 @@
 """Tasks logic: todo CRUD + scheduled-task CRUD, scheduling, and the run action.
 
-Scheduled tasks run a plain model completion (no tools) so they're safe to run unattended
-in the background — tool-using scheduled agents (which would need background approval) are a
-future addition.
+A scheduled task runs either a plain model completion (mode='chat') or the tool-using agent
+(mode='agent'). Unattended agent runs use a non-interactive approval policy: read-only tools
+run, but dangerous tools (fs.write, shell, MCP) are auto-DENIED unless the task is explicitly
+marked auto_approve.
 """
 
 from __future__ import annotations
@@ -142,17 +143,21 @@ async def run_task(app: Any, task_id: str) -> str:
     provider = app.state.providers.get("ollama") or app.state.providers.default()
     if provider is None:
         return ""
-    acc: list[str] = []
     try:
-        req = ChatRequest(
-            model=settings.default_model, messages=[ChatMessage(role="user", content=task.prompt)]
-        )
-        async for f in provider.chat_stream(req):
-            if f.type == "token":
-                acc.append(f.content)
+        if task.mode == "agent":
+            result = await _run_agent_task(app, task)
+        else:
+            req = ChatRequest(
+                model=settings.default_model, messages=[ChatMessage(role="user", content=task.prompt)]
+            )
+            acc: list[str] = []
+            async for f in provider.chat_stream(req):
+                if f.type == "token":
+                    acc.append(f.content)
+            result = "".join(acc).strip() or "(no output)"
     except Exception as exc:  # noqa: BLE001
-        acc = [f"(task failed: {exc})"]
-    result = ("".join(acc).strip() or "(no output)")[:2000]
+        result = f"(task failed: {exc})"
+    result = result[:2000]
     async with SessionLocal() as db:
         t2 = await db.get(ScheduledTask, task_id)
         if t2:
@@ -162,3 +167,22 @@ async def run_task(app: Any, task_id: str) -> str:
             await db.commit()
     await deliver(app, f"✅ {task.title}", result, task.channel, source="task")
     return result
+
+
+async def _run_agent_task(app: Any, task: ScheduledTask) -> str:
+    """Run the tool-using agent unattended. Dangerous tools are auto-denied unless the task is
+    explicitly marked auto_approve; read-only tools always run."""
+    from gild.modules.agent.backend.service import run_agent
+
+    policy = "auto_approve" if task.auto_approve else "auto_deny"
+    parts: list[str] = []
+    tools_used: list[str] = []
+    async for f in run_agent(app, None, task.prompt, approval=policy):
+        if f.type == "token":
+            parts.append(f.content)
+        elif f.type == "tool_call":
+            tools_used.append(f.name)
+        elif f.type == "error":
+            parts.append(f"[error] {f.message}")
+    body = "".join(parts).strip() or "(no output)"
+    return f"🛠 {', '.join(tools_used)}\n\n{body}" if tools_used else body

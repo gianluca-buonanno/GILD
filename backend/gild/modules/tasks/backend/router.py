@@ -53,6 +53,8 @@ class TaskCreate(BaseModel):
     trigger_kind: str = "interval"
     trigger_value: str = "3600"
     channel: str = "browser"
+    mode: str = "chat"
+    auto_approve: bool = False
     enabled: bool = True
 
 
@@ -63,6 +65,8 @@ class TaskUpdate(BaseModel):
     trigger_kind: str | None = None
     trigger_value: str | None = None
     channel: str | None = None
+    mode: str | None = None
+    auto_approve: bool | None = None
     enabled: bool | None = None
 
 

@@ -15,7 +15,7 @@ user-requested **privacy network toggle** (Local-only ↔ Network, hold-to-lock,
 | Vector store | **LanceDB** (embedded) behind `gild/vector/store.py`; SQLite remains source of truth |
 | Keyword | SQLite **FTS5** (manual-synced, stopword-filtered) |
 | Fusion | **Reciprocal Rank Fusion** (`gild/vector/recall.py`, pure + unit-tested) |
-| Agent | bounded **ReAct loop** (`MAX_STEPS=6`), **native Ollama tool-calling**; tool errors returned as data so the model self-corrects |
+| Agent | bounded **ReAct loop** (`MAX_STEPS=6`), **native + prompted (Tier B/C) tool-calling**; tool errors returned as data so the model self-corrects |
 | Tool registry | typed (`gild/tools/`), feature modules contribute tools via `manifest.tools` |
 | Shell safety | allowlist + `create_subprocess_exec` (no shell) + workspace cwd jail + scrubbed env + timeout + **Win32 Job Object (KILL_ON_JOB_CLOSE)** kill-tree (taskkill `/T` fallback) |
 | FS safety | workspace jail via `resolve()` + `is_relative_to` (junction/`..`/abs/UNC all rejected) |
@@ -74,8 +74,8 @@ user-requested **privacy network toggle** (Local-only ↔ Network, hold-to-lock,
 
 ## Known gaps / deferred (intentional)
 
-- **3-tier tool-calling:** Tier A (native) only; the enriched error feedback is the interim mitigation. Tier B (JSON-schema envelope) / Tier C (prompted JSON) remain the hardening for very small models.
+- **3-tier tool-calling — DONE (Step 2).** Tier A native (Ollama `tools`); **Tier B/C prompted** path for models *without* native tool support — an injected tool manual + JSON-first protocol parsed by a tolerant parser (fenced/bare JSON **or** ReAct `Action:`), streamed over the same SSE frames with the same approve-each gate. Tier auto-detected via `OllamaProvider.supports_tools` (`/api/show` capabilities, family-heuristic fallback, cached); the UI shows a "compatibility mode" notice. See `modules/agent/backend/service.py` (`_run_native` / `_run_prompted` / `_parse_tool_call`).
 - **Agent sessions** are single-shot (no multi-turn agent conversation persistence yet).
-- **Auto-distillation** is user-triggered (the "Save to memory" button / `/distill`); auto-on-session-end via the event bus is still future.
+- **Auto-distillation** is user-triggered (the "Save to memory" button / `/distill`); auto-on-session-end is still future.
 - **Skills** have no dedicated UI (REST + agent tools only); the editor arrives with Documents in Phase 4.
 - **MCP** is stdio-only (SSE transport later).

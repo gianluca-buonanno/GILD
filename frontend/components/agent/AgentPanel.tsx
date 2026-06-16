@@ -96,7 +96,7 @@ function StepView({ step, onApprove }: { step: Step; onApprove: (id: string, ok:
 
 export function AgentPanel() {
   const { model } = useChatModel();
-  const { task, steps, running, error, run, approve, stop } = useAgentStream(model);
+  const { task, steps, running, error, notice, run, approve, stop } = useAgentStream(model);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -133,6 +133,14 @@ export function AgentPanel() {
       <PanelHeader icon={AgentIcon} title="Agent" subtitle="Tools · web · files · shell · memory — with approval" />
 
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-3 overflow-y-auto px-4 py-5">
+        {notice && (
+          <div
+            className="mx-auto w-fit rounded-full border border-[var(--glass-stroke)] px-3 py-1 text-[11px] text-ink-soft"
+            style={{ background: "var(--glass-fill-strong)" }}
+          >
+            {notice}
+          </div>
+        )}
         {!task ? (
           <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
             <div className="grid h-16 w-16 place-items-center rounded-3xl text-white shadow-[var(--shadow-soft)]" style={{ background: "var(--bubble-user)" }}>

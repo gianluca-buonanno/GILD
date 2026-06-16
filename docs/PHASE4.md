@@ -41,14 +41,14 @@ columns, with reveal + winner pick. Compare reuses the existing provider + SSE p
 
 ## Acceptance criteria (roadmap)
 
-- [x] Edit a doc; an AI suggestion produces a **reviewable, undoable, versioned** diff. *(Suggest streams a revision shown side-by-side; Accept creates a new version; History → Revert undoes it. Verified: create → edit → version → revert restores prior content.)*
+- [x] Edit a doc; an AI suggestion produces a **reviewable, undoable, versioned** diff. *(Suggest streams a revision shown as an **inline diff** with per-hunk accept/reject; Accept creates a new version; History → Revert undoes it. Verified: create → edit → version → revert restores prior content.)*
 - [x] Compare fans out to N models, streams all columns **simultaneously**, supports **blind reveal + winner pick**, and **one model failing doesn't touch the others**. *(`Promise.all` per-model streams; per-column error isolation; A/B/C blind labels + Reveal + Pick.)*
 
 ---
 
 ## Known gaps / deferred
 
-- **Diff rendering** is side-by-side (Current │ Suggested), not inline change-highlighting — `@codemirror/merge` is the planned upgrade.
+- ~~**Diff rendering** is side-by-side~~ **DONE (Step 2)** — AI suggestions now render as an **inline unified diff** via `@codemirror/merge` (`unifiedMergeView`) with per-hunk accept/reject; Accept saves the merged result. While streaming, a single read-only pane shows the revision being generated, then it switches to the inline diff. See `frontend/components/documents/DocumentsPanel.tsx`.
 - **"Multi-tab"** is a document list + a single active editor (switchable); literal tab strips are a later nicety.
 - **Compare synthesis** (auto-synthesize a best answer from the columns) and persisted compare runs are deferred.
 - **`doc.*` agent tools** (let the agent read/write documents) are a natural future add via the module's `manifest.tools`.

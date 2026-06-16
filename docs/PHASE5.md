@@ -39,6 +39,6 @@ with streamed, persisted, reconnectable steps. Built on shared infra added this 
 
 ## Known gaps / deferred
 
-- **Scheduled tasks** run a plain model completion (no tools) so they're safe unattended; tool-using scheduled agents (which need background approval) are future.
-- **Research resume** is partial: reconnect replays steps + the final report (synthesis tokens stream only on the originating tab); full crash-resume re-runs or synthesizes from the checkpointed sources rather than resuming token-by-token.
+- ~~**Scheduled tasks** run a plain model completion (no tools)~~ **DONE (Step 2)** — a task's `mode` is `chat` (plain completion) or `agent` (tool-using). Unattended agent runs use a non-interactive approval policy: read-only tools run, but dangerous tools (fs.write, shell, MCP) are **auto-denied** unless the task is explicitly `auto_approve`. See `run_agent(..., approval=...)` and `tasks/service.py` `_run_agent_task`.
+- ~~**Research resume** is partial~~ **DONE (Step 2)** — the synthesis report is now checkpointed incrementally, so `reconnect_stream` replays the steps **and streams the report token-by-token** (delta-based) to a reconnecting tab. Interrupted/errored runs show a **Resume** action that skips straight to a fresh streamed synthesis from the checkpointed sources (`resume_run` → `_synthesize`; falls back to re-`_gather` only if no sources were saved). Note: resume re-synthesizes cleanly from the checkpoint rather than continuing a half-written report verbatim (LLM mid-text continuation is unreliable). See `modules/research/backend/service.py`.
 - **Notification channels:** browser + ntfy implemented; email deferred. There's no in-app notification center / bell yet (browser toasts only).

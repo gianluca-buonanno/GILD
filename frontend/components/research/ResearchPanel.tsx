@@ -36,6 +36,11 @@ export function ResearchPanel() {
     r.setReport(d.run.report);
   };
 
+  const doResume = async (id: string) => {
+    await r.resume(id);
+    qc.invalidateQueries({ queryKey: ["research-runs"] });
+  };
+
   return (
     <GlassPanel className="flex h-full overflow-hidden">
       <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--glass-stroke)]">
@@ -50,10 +55,27 @@ export function ResearchPanel() {
             runs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No runs yet.</p>
           )}
           {runs.map((run) => (
-            <button key={run.id} onClick={() => openRun(run)} className="block w-full truncate rounded-xl px-2 py-2 text-left text-sm text-ink hover:bg-[var(--accent-soft)]">
-              <span className="text-[10px] text-ink-soft">{run.status}</span>
-              <div className="truncate">{run.query}</div>
-            </button>
+            <div
+              key={run.id}
+              className="flex items-center gap-1 rounded-xl px-2 py-1.5 hover:bg-[var(--accent-soft)]"
+              style={r.runId === run.id ? { background: "var(--accent-soft)" } : undefined}
+            >
+              <button onClick={() => openRun(run)} className="min-w-0 flex-1 text-left">
+                <span className="text-[10px] text-ink-soft">{run.status}</span>
+                <div className="truncate text-sm text-ink">{run.query}</div>
+              </button>
+              {(run.status === "interrupted" || run.status === "error") && (
+                <button
+                  onClick={() => doResume(run.id)}
+                  disabled={r.running}
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[10px] disabled:opacity-40"
+                  style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}
+                  title="Resume from the last checkpoint"
+                >
+                  Resume
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </aside>

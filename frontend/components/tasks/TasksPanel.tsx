@@ -19,6 +19,7 @@ type STask = {
   trigger_value: string;
   channel: string;
   enabled: boolean;
+  mode: string;
   last_run: string | null;
   last_result: string;
 };
@@ -28,7 +29,7 @@ export function TasksPanel() {
   const { data: todos = [] } = useQuery({ queryKey: ["todos"], queryFn: () => getJSON<Todo[]>("/api/m/tasks/todos") });
   const { data: tasks = [] } = useQuery({ queryKey: ["stasks"], queryFn: () => getJSON<STask[]>("/api/m/tasks/tasks") });
   const [todoText, setTodoText] = useState("");
-  const [form, setForm] = useState({ title: "", prompt: "", trigger_kind: "interval", trigger_value: "3600", channel: "browser" });
+  const [form, setForm] = useState({ title: "", prompt: "", trigger_kind: "interval", trigger_value: "3600", channel: "browser", mode: "chat", auto_approve: false });
 
   const rTodos = () => qc.invalidateQueries({ queryKey: ["todos"] });
   const rTasks = () => qc.invalidateQueries({ queryKey: ["stasks"] });
@@ -42,7 +43,7 @@ export function TasksPanel() {
   const createTask = async () => {
     if (!form.title.trim() || !form.prompt.trim()) return;
     await postJSON("/api/m/tasks/tasks/create", form);
-    setForm({ title: "", prompt: "", trigger_kind: "interval", trigger_value: "3600", channel: "browser" });
+    setForm({ title: "", prompt: "", trigger_kind: "interval", trigger_value: "3600", channel: "browser", mode: "chat", auto_approve: false });
     rTasks();
   };
 
@@ -93,6 +94,16 @@ export function TasksPanel() {
                 <option value="cron">cron</option>
               </select>
               <input value={form.trigger_value} onChange={(e) => setForm({ ...form, trigger_value: e.target.value })} placeholder={form.trigger_kind === "cron" ? "0 9 * * *" : "3600"} className="w-28 rounded-lg border border-[var(--glass-stroke)] bg-[var(--glass-fill-strong)] px-2 py-1 text-ink" />
+              <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })} aria-label="Task mode" className="rounded-lg border border-[var(--glass-stroke)] bg-[var(--glass-fill-strong)] px-2 py-1 text-ink">
+                <option value="chat">chat</option>
+                <option value="agent">agent · tools</option>
+              </select>
+              {form.mode === "agent" && (
+                <label className="flex items-center gap-1" title="Let the unattended agent run dangerous tools (file writes, shell). Off = read-only tools only.">
+                  <input type="checkbox" checked={form.auto_approve} onChange={(e) => setForm({ ...form, auto_approve: e.target.checked })} className="accent-[var(--accent)]" />
+                  auto-approve
+                </label>
+              )}
               <GlassButton accent onClick={createTask} className="ml-auto h-8 px-3 text-xs">Schedule</GlassButton>
             </div>
           </div>
@@ -100,6 +111,9 @@ export function TasksPanel() {
             <div key={t.id} className="tile space-y-1 p-3 text-sm">
               <div className="flex items-center gap-2">
                 <span className="font-medium text-ink">{t.title}</span>
+                {t.mode === "agent" && (
+                  <span className="rounded-full px-1.5 py-0.5 text-[10px]" style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}>agent</span>
+                )}
                 <span className="text-[11px] text-ink-soft">{t.trigger_kind === "cron" ? `cron ${t.trigger_value}` : `every ${t.trigger_value}s`}</span>
                 <button
                   onClick={() => postJSON("/api/m/tasks/tasks/update", { id: t.id, enabled: !t.enabled }).then(rTasks)}
