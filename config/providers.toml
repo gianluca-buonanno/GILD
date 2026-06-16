@@ -1,0 +1,18 @@
+# GILD model providers (declarative).
+# The native Ollama provider is always registered from settings; entries here add
+# OpenAI-compatible backends (llama.cpp, vLLM, LM Studio, OpenRouter, OpenAI, Copilot).
+# Remote (non-loopback) providers are disabled automatically when the offline kill-switch is on.
+#
+# Example:
+# [[provider]]
+# id = "openrouter"
+# kind = "openai_compat"
+# base_url = "https://openrouter.ai/api/v1"
+# api_key_env = "OPENROUTER_API_KEY"   # read from environment / config/secrets.env
+# label = "OpenRouter"
+#
+# [[provider]]
+# id = "llamacpp"
+# kind = "openai_compat"
+# base_url = "http://127.0.0.1:8080/v1"
+# label = "llama.cpp"

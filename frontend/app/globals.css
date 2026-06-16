@@ -1,0 +1,282 @@
+@import "tailwindcss";
+
+/* ────────────────────────────────────────────────────────────────────────
+   Design tokens. Components touch ONLY semantic tokens; their VALUES flip per
+   data-theme. This is what makes "one token system, many themes" real.
+   ──────────────────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-theme="aqua"] {
+  /* BRIGHT AQUA FRUTIGER AERO — the default */
+  --bg-base:
+    radial-gradient(120% 90% at 15% 0%, #ffffff 0%, #d6f4ff 35%, transparent 60%),
+    radial-gradient(120% 120% at 100% 100%, #c6f56a 0%, transparent 45%),
+    linear-gradient(160deg, #8fecff 0%, #1ec8f5 55%, #0487bd 100%);
+
+  --glass-fill: rgba(255, 255, 255, 0.42);
+  --glass-fill-strong: rgba(255, 255, 255, 0.62);
+  --glass-stroke: rgba(255, 255, 255, 0.85);
+  --glass-blur: 18px;
+  --gloss-top: rgba(255, 255, 255, 0.75);
+
+  --accent: #06a7df;
+  --accent-2: #0487bd;
+  --accent-soft: rgba(6, 167, 223, 0.16);
+
+  --text-primary: #053247;
+  --text-secondary: #2f6079;
+
+  --shadow-soft: 0 8px 24px -8px rgba(4, 103, 160, 0.45);
+
+  --bubble-user: linear-gradient(160deg, rgba(6, 167, 223, 0.95), rgba(4, 135, 189, 0.95));
+  --bubble-user-text: #ffffff;
+  --bubble-ai: rgba(255, 255, 255, 0.58);
+  --bubble-ai-stroke: rgba(255, 255, 255, 0.8);
+
+  /* drifting accent blobs in the background */
+  --blob-a: rgba(198, 245, 106, 0.28);
+  --blob-b: rgba(143, 236, 255, 0.4);
+
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  /* DARK LIQUID GLASS — secondary toggle, SAME token names */
+  --bg-base:
+    radial-gradient(120% 90% at 15% 0%, #0a2a3a 0%, #06121a 45%, transparent 60%),
+    radial-gradient(120% 120% at 100% 100%, #0a3a2a 0%, transparent 45%),
+    linear-gradient(160deg, #08222e 0%, #04141d 60%, #020a0f 100%);
+
+  --glass-fill: rgba(255, 255, 255, 0.06);
+  --glass-fill-strong: rgba(255, 255, 255, 0.1);
+  --glass-stroke: rgba(255, 255, 255, 0.22);
+  --glass-blur: 22px;
+  --gloss-top: rgba(255, 255, 255, 0.18);
+
+  --accent: #29c2ff;
+  --accent-2: #0a78aa;
+  --accent-soft: rgba(41, 194, 255, 0.16);
+
+  --text-primary: #e8f6ff;
+  --text-secondary: #9fc2d6;
+
+  --shadow-soft: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+
+  --bubble-user: linear-gradient(160deg, rgba(41, 194, 255, 0.9), rgba(10, 120, 170, 0.9));
+  --bubble-user-text: #04222e;
+  --bubble-ai: rgba(255, 255, 255, 0.08);
+  --bubble-ai-stroke: rgba(255, 255, 255, 0.16);
+
+  --blob-a: rgba(10, 90, 70, 0.4);
+  --blob-b: rgba(20, 110, 150, 0.45);
+}
+
+/* Expose a few semantic tokens to Tailwind utilities (bg-accent, text-ink, ...). */
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-ink: var(--text-primary);
+  --color-ink-soft: var(--text-secondary);
+  --color-glass-stroke: var(--glass-stroke);
+  --radius-glass: 18px;
+  --font-sans: var(--font-sans);
+}
+
+/* ── Base ─────────────────────────────────────────────────────────────── */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  color: var(--text-primary);
+  background: var(--bg-base) fixed;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden; /* the shell manages its own scroll regions */
+  transition: color 0.3s ease;
+}
+
+/* Animated, GPU-friendly background blobs (transform-only). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -25%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 40% at 30% 30%, var(--blob-a), transparent 60%),
+    radial-gradient(45% 45% at 70% 65%, var(--blob-b), transparent 60%);
+  filter: blur(48px);
+  animation: gild-drift 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes gild-drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, 2%, 0) scale(1.08);
+  }
+}
+
+/* ── Glass primitives ─────────────────────────────────────────────────────
+   .glass = real backdrop blur (BUDGETED: chrome only — sidebar/topbar/modals).
+   Scrolling list items must NOT use .glass; they use --glass-fill colors only.
+   ──────────────────────────────────────────────────────────────────────── */
+
+.glass {
+  position: relative;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-stroke);
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 1px 0 0 var(--gloss-top);
+  border-radius: var(--radius-glass);
+  isolation: isolate;
+  contain: layout paint style;
+}
+
+.glass-strong {
+  background: var(--glass-fill-strong);
+}
+
+/* Specular top-half gloss sheen (hover-gated so it never costs on touch/scroll). */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to bottom, var(--gloss-top) 0%, transparent 42%);
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glass > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Soft frosted tile WITHOUT backdrop-filter — safe for long scrolling lists. */
+.tile {
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-stroke);
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+
+/* data-perf=lite (low-end / phones): drop blur, keep a static frosted fill. */
+:root[data-perf="lite"] .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--glass-fill-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Scrollbars that match the glass aesthetic. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-soft) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--accent-soft);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ── Markdown (chat answers) ──────────────────────────────────────────── */
+
+.gild-md {
+  overflow-wrap: anywhere;
+}
+.gild-md > :first-child {
+  margin-top: 0;
+}
+.gild-md > :last-child {
+  margin-bottom: 0;
+}
+.gild-md p {
+  margin: 0 0 0.6em;
+}
+.gild-md h1,
+.gild-md h2,
+.gild-md h3 {
+  font-weight: 600;
+  margin: 0.7em 0 0.3em;
+  line-height: 1.25;
+}
+.gild-md ul,
+.gild-md ol {
+  margin: 0.4em 0;
+  padding-left: 1.3em;
+}
+.gild-md li {
+  margin: 0.2em 0;
+}
+.gild-md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gild-md code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--accent-soft);
+  padding: 0.1em 0.36em;
+  border-radius: 6px;
+}
+.gild-md pre {
+  margin: 0.6em 0;
+  padding: 0.9em 1em;
+  border-radius: 12px;
+  overflow-x: auto;
+  background: rgba(2, 16, 24, 0.5);
+  color: #e8f6ff;
+  border: 1px solid var(--glass-stroke);
+}
+.gild-md pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.85em;
+}
+.gild-md blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 0.5em 0;
+  padding-left: 0.8em;
+  color: var(--text-secondary);
+}
+.gild-md table {
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  font-size: 0.92em;
+}
+.gild-md th,
+.gild-md td {
+  border: 1px solid var(--glass-stroke);
+  padding: 0.3em 0.6em;
+}

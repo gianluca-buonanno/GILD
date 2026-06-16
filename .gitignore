@@ -1,0 +1,39 @@
+# --- GILD ---
+# Workflow / planning scratch
+.gild/
+
+# Secrets & local config
+config/secrets.env
+**/secrets.env
+
+# --- Python (backend) ---
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Node / Next (frontend) ---
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+npm-debug.log*
+yarn-error.log*
+
+# Static export gets copied into the backend for run mode — not source
+backend/gild/static/
+
+# --- Runtime data lives in %LOCALAPPDATA%\GILD, never in the repo ---
+*.db
+*.db-wal
+*.db-shm
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

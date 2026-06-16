@@ -1,0 +1,134 @@
+"""Native Ollama provider — talks directly to /api/chat for low latency + rich events.
+
+Always uses 127.0.0.1 (never 'localhost') to avoid the Windows IPv6 resolution stall.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+import httpx
+import orjson
+
+from ..log import get_logger
+from ..streaming.schema import ErrorFrame, Frame, TokenFrame, UsageFrame
+from .base import ChatRequest, ModelInfo, ProviderCaps
+
+log = get_logger("gild.providers.ollama")
+
+# Families known to support native tool-calling (used by the agent in Phase 3).
+_TOOL_FAMILIES = ("llama3.1", "llama3.2", "llama3.3", "qwen2.5", "qwen3", "mistral", "command-r")
+_VISION_FAMILIES = ("llava", "llama3.2-vision", "qwen2.5-vl", "minicpm-v", "moondream", "gemma3")
+
+
+class OllamaProvider:
+    def __init__(self, client: httpx.AsyncClient, base_url: str = "http://127.0.0.1:11434"):
+        self.id = "ollama"
+        self.label = "Ollama"
+        self.requires_network = False  # loopback
+        self._client = client
+        self.base_url = base_url.rstrip("/")
+
+    async def list_models(self) -> list[ModelInfo]:
+        r = await self._client.get(f"{self.base_url}/api/tags")
+        r.raise_for_status()
+        out: list[ModelInfo] = []
+        for m in r.json().get("models", []):
+            details = m.get("details", {}) or {}
+            out.append(
+                ModelInfo(
+                    id=m.get("name") or m.get("model"),
+                    name=m.get("name") or m.get("model"),
+                    size=m.get("size"),
+                    family=details.get("family"),
+                    details=details,
+                )
+            )
+        return out
+
+    async def chat_stream(self, req: ChatRequest) -> AsyncIterator[Frame]:
+        payload = {
+            "model": req.model,
+            "messages": [m.model_dump() for m in req.messages],
+            "stream": True,
+            "options": req.options or {},
+        }
+        try:
+            async with self._client.stream(
+                "POST", f"{self.base_url}/api/chat", json=payload
+            ) as resp:
+                if resp.status_code != 200:
+                    body = (await resp.aread()).decode("utf-8", "replace")
+                    yield ErrorFrame(
+                        message=f"Ollama returned {resp.status_code}: {body[:300]}",
+                        code="provider_http",
+                    )
+                    return
+                async for line in resp.aiter_lines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = orjson.loads(line)
+                    except orjson.JSONDecodeError:
+                        continue
+                    if obj.get("error"):
+                        yield ErrorFrame(message=str(obj["error"]), code="provider")
+                        return
+                    content = (obj.get("message") or {}).get("content")
+                    if content:
+                        yield TokenFrame(content=content)
+                    if obj.get("done"):
+                        dur = obj.get("total_duration")
+                        yield UsageFrame(
+                            prompt_tokens=obj.get("prompt_eval_count"),
+                            completion_tokens=obj.get("eval_count"),
+                            total_duration_ms=(dur / 1e6) if dur else None,
+                        )
+                        return
+        except httpx.ConnectError:
+            yield ErrorFrame(
+                message="Can't reach Ollama at 127.0.0.1:11434 — is the Ollama service running?",
+                code="provider_unreachable",
+            )
+
+    async def health(self) -> bool:
+        try:
+            r = await self._client.get(f"{self.base_url}/api/tags")
+            return r.status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    def capabilities(self, model: str) -> ProviderCaps:
+        m = model.lower()
+        return ProviderCaps(
+            tools=any(f in m for f in _TOOL_FAMILIES),
+            vision=any(f in m for f in _VISION_FAMILIES),
+            ctx_len=None,
+        )
+
+    async def pull(self, ref: str) -> AsyncIterator[dict]:
+        """Stream Ollama's /api/pull progress (raw status dicts)."""
+        async with self._client.stream(
+            "POST", f"{self.base_url}/api/pull", json={"model": ref, "stream": True}
+        ) as resp:
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    yield orjson.loads(line)
+                except orjson.JSONDecodeError:
+                    continue
+
+    async def delete_model(self, ref: str) -> bool:
+        resp = await self._client.request(
+            "DELETE", f"{self.base_url}/api/delete", json={"model": ref}
+        )
+        return resp.status_code == 200
+
+    async def show(self, ref: str) -> dict:
+        resp = await self._client.post(f"{self.base_url}/api/show", json={"model": ref})
+        resp.raise_for_status()
+        return resp.json()

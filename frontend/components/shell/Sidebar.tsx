@@ -1,0 +1,105 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "motion/react";
+
+import { GlassPanel } from "@/components/glass/GlassPanel";
+import { Sparkles, iconFor } from "@/components/icons";
+import { getJSON } from "@/lib/api";
+import { SNAPPY } from "@/lib/motion";
+import { useUI } from "@/store/ui";
+
+type NavModule = {
+  id: string;
+  title: string;
+  icon: string;
+  route: string;
+  group: string;
+  order: number;
+};
+
+// Roadmap preview — purely visual; live items come from the module registry.
+const COMING_SOON = [
+  { id: "agent", title: "Agent" },
+  { id: "compare", title: "Compare" },
+  { id: "documents", title: "Documents" },
+  { id: "memory", title: "Memory" },
+  { id: "notes", title: "Notes & Tasks" },
+  { id: "research", title: "Deep Research" },
+];
+
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: mods = [] } = useQuery({
+    queryKey: ["modules"],
+    queryFn: () => getJSON<NavModule[]>("/api/kernel/modules"),
+  });
+  const activeView = useUI((s) => s.activeView);
+  const setActiveView = useUI((s) => s.setActiveView);
+
+  return (
+    <GlassPanel className="flex h-full w-[270px] flex-col gap-1 p-3">
+      <div className="flex items-center gap-3 px-2 pb-3 pt-1">
+        <span
+          className="grid h-9 w-9 place-items-center rounded-xl text-white shadow-[var(--shadow-soft)]"
+          style={{ background: "var(--bubble-user)" }}
+        >
+          <Sparkles />
+        </span>
+        <div>
+          <div className="text-lg font-semibold leading-none text-ink">GILD</div>
+          <div className="text-[11px] text-ink-soft">Locally Deployed</div>
+        </div>
+      </div>
+
+      <nav className="flex flex-col gap-1">
+        {mods.map((m) => {
+          const Icon = iconFor(m.icon);
+          const isActive = activeView === m.id;
+          return (
+            <button
+              key={m.id}
+              onClick={() => {
+                setActiveView(m.id);
+                onNavigate?.();
+              }}
+              className="relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink"
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="nav-pill"
+                  transition={SNAPPY}
+                  className="absolute inset-0 rounded-2xl border border-[var(--glass-stroke)]"
+                  style={{ background: "var(--accent-soft)" }}
+                />
+              )}
+              <span className="relative z-10 text-accent">
+                <Icon />
+              </span>
+              <span className="relative z-10">{m.title}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="mt-5 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
+        Coming soon
+      </div>
+      <div className="flex flex-col gap-0.5">
+        {COMING_SOON.map((s) => {
+          const Icon = iconFor(s.id);
+          return (
+            <div
+              key={s.id}
+              className="flex items-center gap-3 rounded-2xl px-3 py-2 text-sm text-ink-soft/55"
+            >
+              <Icon />
+              <span>{s.title}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-auto px-3 pt-3 text-[11px] text-ink-soft/70">Phase 2 · Cookbook</div>
+    </GlassPanel>
+  );
+}
