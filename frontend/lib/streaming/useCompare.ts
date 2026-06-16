@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE } from "@/lib/api";
 
@@ -70,6 +70,9 @@ export function useCompare() {
   );
 
   const stop = useCallback(() => abortRefs.current.forEach((c) => c.abort()), []);
+
+  // Abort all fan-out streams if the panel unmounts (e.g. switching tabs).
+  useEffect(() => () => abortRefs.current.forEach((c) => c.abort()), []);
 
   return { columns, running, revealed, winner, setRevealed, setWinner, run, stop };
 }

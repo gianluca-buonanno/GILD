@@ -7,6 +7,9 @@ import { useRef, useState } from "react";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Memory as MemoryIcon, Plus } from "@/components/icons";
+import { EmptyState } from "@/components/shell/EmptyState";
+import { IconButton } from "@/components/shell/IconButton";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { API_BASE, getJSON, postJSON } from "@/lib/api";
 import { bubbleIn } from "@/lib/motion";
 
@@ -22,38 +25,34 @@ type Mem = {
 
 const KINDS = ["fact", "preference", "goal", "summary", "note"];
 const KIND_COLOR: Record<string, string> = {
-  fact: "#38bdf8",
-  preference: "#f59e0b",
-  goal: "#10b981",
-  summary: "#a78bfa",
-  note: "#a1a1aa",
+  fact: "var(--info)",
+  preference: "var(--warn)",
+  goal: "var(--ok)",
+  summary: "var(--accent)",
+  note: "var(--muted)",
 };
 
 function MemCard({ m, onDelete }: { m: Mem; onDelete: (id: string) => void }) {
-  const color = KIND_COLOR[m.kind] ?? "#a1a1aa";
+  const color = KIND_COLOR[m.kind] ?? "var(--muted)";
   return (
     <motion.div variants={bubbleIn} initial="hidden" animate="show" layout className="tile flex items-start gap-3 p-3">
       <span
         className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-        style={{ color, background: `${color}28` }}
+        style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}
       >
         {m.kind}
       </span>
       <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink">{m.text}</p>
-      <button
-        onClick={() => onDelete(m.id)}
-        className="shrink-0 rounded-full px-2 py-1 text-[11px] text-ink-soft hover:text-ink"
-        aria-label="Delete memory"
-      >
+      <IconButton onClick={() => onDelete(m.id)} aria-label="Delete memory">
         ✕
-      </button>
+      </IconButton>
     </motion.div>
   );
 }
 
 export function MemoryPanel() {
   const qc = useQueryClient();
-  const { data: items = [] } = useQuery({
+  const { data: items = [], isLoading } = useQuery({
     queryKey: ["memory-list"],
     queryFn: () => getJSON<Mem[]>("/api/m/memory/list"),
   });
@@ -122,14 +121,11 @@ export function MemoryPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <MemoryIcon className="text-accent" />
-        <div className="mr-auto">
-          <h1 className="text-sm font-semibold text-ink">Memory</h1>
-          <p className="text-[11px] text-ink-soft">
-            {stats?.count ?? items.length} memories · hybrid vector + keyword recall
-          </p>
-        </div>
+      <PanelHeader
+        icon={MemoryIcon}
+        title="Memory"
+        subtitle={`${stats?.count ?? items.length} memories · hybrid vector + keyword recall`}
+      >
         <input
           ref={fileRef}
           type="file"
@@ -137,21 +133,13 @@ export function MemoryPanel() {
           className="hidden"
           onChange={(e) => e.target.files?.[0] && importMem(e.target.files[0])}
         />
-        <button
-          onClick={() => fileRef.current?.click()}
-          className="rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-          style={{ background: "var(--glass-fill-strong)" }}
-        >
+        <GlassButton onClick={() => fileRef.current?.click()} className="h-8 px-3 text-xs">
           Import
-        </button>
-        <button
-          onClick={exportMem}
-          className="rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-          style={{ background: "var(--glass-fill-strong)" }}
-        >
+        </GlassButton>
+        <GlassButton onClick={exportMem} className="h-8 px-3 text-xs">
           Export
-        </button>
-      </header>
+        </GlassButton>
+      </PanelHeader>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {/* Recall */}
@@ -195,7 +183,7 @@ export function MemoryPanel() {
             value={kind}
             onChange={(e) => setKind(e.target.value)}
             aria-label="Memory kind"
-            className="rounded-full border border-[var(--glass-stroke)] px-2 py-1.5 text-xs text-ink"
+            className="rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-xs text-ink"
             style={{ background: "var(--glass-fill-strong)" }}
           >
             {KINDS.map((k) => (
@@ -217,9 +205,18 @@ export function MemoryPanel() {
 
         <div className="space-y-2">
           {shown.length === 0 ? (
-            <div className="py-10 text-center text-sm text-ink-soft">
-              {results !== null ? "No matches." : "No memories yet — add one or let the agent learn over time."}
-            </div>
+            results !== null ? (
+              <div className="py-10 text-center text-sm text-ink-soft">No matches.</div>
+            ) : isLoading ? (
+              <div className="py-10 text-center text-sm text-ink-soft">Loading memories…</div>
+            ) : (
+              <EmptyState
+                icon={MemoryIcon}
+                title="No memories yet"
+                subtitle="Add one above, or let the agent learn about you over time."
+                compact
+              />
+            )
           ) : (
             <AnimatePresence initial={false}>
               {shown.map((m) => (

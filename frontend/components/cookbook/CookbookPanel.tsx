@@ -7,6 +7,8 @@ import { useState } from "react";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Cookbook as CookbookIcon } from "@/components/icons";
+import { IconButton } from "@/components/shell/IconButton";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { API_BASE, getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 import { useUI } from "@/store/ui";
@@ -49,11 +51,11 @@ type Model = {
 type CatalogResp = { hardware: Hardware; models: Model[]; extras: Model[] };
 
 const FIT: Record<string, { label: string; color: string; bg: string }> = {
-  fits_gpu: { label: "Fits on GPU", color: "#10b981", bg: "rgba(16,185,129,0.16)" },
-  hybrid_offload: { label: "Hybrid GPU+CPU", color: "#f59e0b", bg: "rgba(245,158,11,0.16)" },
-  cpu_only: { label: "CPU only", color: "#38bdf8", bg: "rgba(56,189,248,0.16)" },
-  wont_run: { label: "Won't run", color: "#a1a1aa", bg: "rgba(113,113,122,0.18)" },
-  unknown: { label: "Installed", color: "#a1a1aa", bg: "rgba(160,160,160,0.16)" },
+  fits_gpu: { label: "Fits on GPU", color: "var(--ok)", bg: "var(--ok-soft)" },
+  hybrid_offload: { label: "Hybrid GPU+CPU", color: "var(--warn)", bg: "var(--warn-soft)" },
+  cpu_only: { label: "CPU only", color: "var(--info)", bg: "var(--info-soft)" },
+  wont_run: { label: "Won't run", color: "var(--muted)", bg: "color-mix(in srgb, var(--muted) 18%, transparent)" },
+  unknown: { label: "Installed", color: "var(--muted)", bg: "color-mix(in srgb, var(--muted) 16%, transparent)" },
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -214,19 +216,16 @@ function ModelCard({
       <div className="mt-1">
         {m.installed ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium" style={{ color: "#10b981" }}>
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium" style={{ color: "var(--ok)" }}>
               ✓ Installed
             </span>
             <div className="flex items-center gap-1">
               <GlassButton accent onClick={() => onUse(m.id)} className="h-8 px-3 text-xs">
                 Use in Chat
               </GlassButton>
-              <button
-                onClick={() => onRemove(m.id)}
-                className="rounded-full px-3 py-1 text-xs text-ink-soft hover:text-ink"
-              >
+              <IconButton onClick={() => onRemove(m.id)} className="px-3 text-xs">
                 Remove
-              </button>
+              </IconButton>
             </div>
           </div>
         ) : pulling ? (
@@ -289,13 +288,7 @@ export function CookbookPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <CookbookIcon className="text-accent" />
-        <div className="mr-auto">
-          <h1 className="text-sm font-semibold text-ink">Cookbook</h1>
-          <p className="text-[11px] text-ink-soft">Models scored against your hardware</p>
-        </div>
-
+      <PanelHeader icon={CookbookIcon} title="Cookbook" subtitle="Models scored against your hardware">
         <label className="flex items-center gap-2 text-[11px] text-ink-soft">
           <span className="whitespace-nowrap">Context: {ctxLabel(ctx)}</span>
           <input
@@ -310,14 +303,10 @@ export function CookbookPanel() {
           />
         </label>
 
-        <button
-          onClick={() => refetch()}
-          className="rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-          style={{ background: "var(--glass-fill-strong)" }}
-        >
+        <GlassButton onClick={() => refetch()} className="h-8 px-3 text-xs">
           {isFetching ? "Scanning…" : "Rescan"}
-        </button>
-      </header>
+        </GlassButton>
+      </PanelHeader>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {isLoading && <div className="py-10 text-center text-sm text-ink-soft">Scanning hardware…</div>}

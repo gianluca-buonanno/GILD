@@ -47,3 +47,26 @@ async def test_research_orphan_marked_interrupted():
     got = await research.get_run(rid)
     assert got and got["run"]["status"] == "interrupted"
     await research.delete_run(rid)
+
+
+async def test_research_reconnect_terminates_on_orphan():
+    """A 'running' run with no live producer must not poll forever — reconnect ends it."""
+    await init_db()
+    from gild.db.engine import SessionLocal
+    from gild.modules.research.backend import service as research
+    from gild.modules.research.backend.models import ResearchRun
+
+    async with SessionLocal() as db:
+        r = ResearchRun(query="orphan", status="running")
+        db.add(r)
+        await db.commit()
+        await db.refresh(r)
+        rid = r.id
+
+    # No producer is registered in _active for this id, so reconnect_stream must terminate.
+    frames = [f async for f in research.reconnect_stream(rid)]
+    assert frames[-1] == {"type": "done", "status": "interrupted"}
+
+    got = await research.get_run(rid)
+    assert got and got["run"]["status"] == "interrupted"
+    await research.delete_run(rid)

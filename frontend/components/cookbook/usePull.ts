@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE } from "@/lib/api";
 import { parseSSE } from "@/lib/streaming/parseSSE";
@@ -23,15 +23,20 @@ type PullFrame = {
 /** One-click model pull with live SSE progress, keyed by model id. */
 export function useModelPull(onDone?: (id: string) => void) {
   const [state, setState] = useState<Record<string, PullState>>({});
+  const ctrls = useRef<Record<string, AbortController>>({});
 
   const pull = useCallback(
     async (id: string) => {
+      if (ctrls.current[id]) return; // a pull for this id is already in flight
+      const ctrl = new AbortController();
+      ctrls.current[id] = ctrl;
       setState((s) => ({ ...s, [id]: { pct: 0, status: "starting…", active: true } }));
       try {
         const res = await fetch(`${API_BASE}/api/m/cookbook/pull`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model: id }),
+          signal: ctrl.signal,
         });
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
@@ -57,14 +62,22 @@ export function useModelPull(onDone?: (id: string) => void) {
           }
         }
       } catch (e) {
-        setState((s) => ({
-          ...s,
-          [id]: { pct: null, status: "error", active: false, error: (e as Error).message },
-        }));
+        const err = e as { name?: string; message?: string };
+        if (err?.name !== "AbortError") {
+          setState((s) => ({
+            ...s,
+            [id]: { pct: null, status: "error", active: false, error: err?.message },
+          }));
+        }
+      } finally {
+        delete ctrls.current[id];
       }
     },
     [onDone],
   );
+
+  // Abort any in-flight pulls if the Cookbook panel unmounts.
+  useEffect(() => () => Object.values(ctrls.current).forEach((c) => c.abort()), []);
 
   return { state, pull };
 }

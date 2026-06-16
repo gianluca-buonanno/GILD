@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE } from "@/lib/api";
 
@@ -119,6 +119,9 @@ export function useAgentStream(model?: string) {
   }, []);
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
+
+  // Abort the in-flight stream if the panel unmounts (e.g. switching tabs).
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   return { task, steps, running, error, run, approve, stop };
 }

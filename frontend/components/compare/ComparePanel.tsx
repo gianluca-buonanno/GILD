@@ -6,6 +6,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Compare as CompareIcon, Send, Stop } from "@/components/icons";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { cn } from "@/lib/cn";
 import { useCompare } from "@/lib/streaming/useCompare";
 import { useChatModel } from "@/lib/useChatModel";
@@ -33,22 +34,13 @@ export function ComparePanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <CompareIcon className="text-accent" />
-        <div className="mr-auto">
-          <h1 className="text-sm font-semibold text-ink">Compare</h1>
-          <p className="text-[11px] text-ink-soft">Blind, side-by-side — same prompt, many models</p>
-        </div>
+      <PanelHeader icon={CompareIcon} title="Compare" subtitle="Blind, side-by-side — same prompt, many models">
         {columns.length > 0 && (
-          <button
-            onClick={() => setRevealed(!revealed)}
-            className="rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-            style={{ background: "var(--glass-fill-strong)" }}
-          >
+          <GlassButton onClick={() => setRevealed(!revealed)} className="h-8 px-3 text-xs">
             {revealed ? "Hide models" : "Reveal models"}
-          </button>
+          </GlassButton>
         )}
-      </header>
+      </PanelHeader>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <div className="tile p-3">

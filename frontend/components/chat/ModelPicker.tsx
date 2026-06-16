@@ -35,7 +35,7 @@ export function ModelPicker() {
         aria-label="Chat model"
         value={model}
         onChange={(e) => setModel(e.target.value)}
-        className="appearance-none rounded-full border border-[var(--glass-stroke)] py-1 pl-3 pr-7 text-[12px] font-medium text-ink outline-none"
+        className="appearance-none rounded-lg border border-[var(--glass-stroke)] py-1 pl-3 pr-7 text-[12px] font-medium text-ink outline-none"
         style={{ background: "var(--glass-fill-strong)" }}
       >
         {optionList.map((m) => (

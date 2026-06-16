@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Documents as DocsIcon, Plus } from "@/components/icons";
+import { EmptyState } from "@/components/shell/EmptyState";
+import { IconButton } from "@/components/shell/IconButton";
 import { API_BASE, getJSON, postJSON } from "@/lib/api";
 import { useDocSuggest } from "@/lib/streaming/useDocSuggest";
 import { useChatModel } from "@/lib/useChatModel";
@@ -32,7 +34,7 @@ export function DocumentsPanel() {
   const { resolvedTheme } = useTheme();
   const cmTheme = resolvedTheme === "dark" ? "dark" : "light";
 
-  const { data: docs = [] } = useQuery({
+  const { data: docs = [], isLoading } = useQuery({
     queryKey: ["documents"],
     queryFn: () => getJSON<DocMeta[]>("/api/m/documents/list"),
   });
@@ -53,14 +55,33 @@ export function DocumentsPanel() {
       setDoc(null);
       return;
     }
-    getJSON<Doc>(`/api/m/documents/get/${activeId}`).then((d) => {
-      setDoc(d);
-      setContent(d.content ?? "");
-      setTitle(d.title ?? "Untitled");
-      setSaved(true);
-      suggest.reset();
-    });
+    let cancelled = false;
+    getJSON<Doc>(`/api/m/documents/get/${activeId}`)
+      .then((d) => {
+        if (cancelled) return; // a newer document was selected before this resolved
+        setDoc(d);
+        setContent(d.content ?? "");
+        setTitle(d.title ?? "Untitled");
+        setSaved(true);
+        suggest.reset();
+      })
+      .catch(() => {
+        /* stale or failed fetch — ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Close the version-history dialog on Escape.
+  useEffect(() => {
+    if (!showVersions) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowVersions(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showVersions]);
 
   const save = async (c: string, t: string) => {
     if (!activeId) return;
@@ -127,7 +148,11 @@ export function DocumentsPanel() {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-2">
-          {docs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No documents yet.</p>}
+          {isLoading ? (
+            <p className="px-2 py-4 text-center text-xs text-ink-soft">Loading…</p>
+          ) : (
+            docs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No documents yet.</p>
+          )}
           {docs.map((d) => (
             <div
               key={d.id}
@@ -137,9 +162,9 @@ export function DocumentsPanel() {
               <button onClick={() => setActiveId(d.id)} className="min-w-0 flex-1 truncate text-left text-ink">
                 {d.title || "Untitled"}
               </button>
-              <button onClick={() => del(d.id)} className="opacity-0 group-hover:opacity-100 text-ink-soft hover:text-ink" aria-label="Delete">
+              <IconButton revealOnHover onClick={() => del(d.id)} aria-label="Delete">
                 ✕
-              </button>
+              </IconButton>
             </div>
           ))}
         </div>
@@ -148,9 +173,11 @@ export function DocumentsPanel() {
       {/* Editor */}
       <div className="flex min-w-0 flex-1 flex-col">
         {!doc ? (
-          <div className="grid flex-1 place-items-center text-sm text-ink-soft">
-            Select a document, or create one with +.
-          </div>
+          <EmptyState
+            icon={DocsIcon}
+            title="No document open"
+            subtitle="Select a document on the left, or create one with +."
+          />
         ) : (
           <>
             <header className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
@@ -168,9 +195,9 @@ export function DocumentsPanel() {
               <span className="rounded-full px-2 py-0.5 text-[11px] text-ink" style={{ background: "var(--accent-soft)" }}>
                 {doc.kind}
               </span>
-              <button onClick={openVersions} className="rounded-full border border-[var(--glass-stroke)] px-3 py-1 text-xs text-ink" style={{ background: "var(--glass-fill-strong)" }}>
+              <GlassButton onClick={openVersions} className="h-8 px-3 text-xs">
                 History
-              </button>
+              </GlassButton>
             </header>
 
             {suggest.suggestion == null ? (
@@ -199,9 +226,9 @@ export function DocumentsPanel() {
                 <div className="flex items-center gap-2 border-t border-[var(--glass-stroke)] p-2">
                   {suggest.error && <span className="text-xs text-rose-400">{suggest.error}</span>}
                   <div className="ml-auto flex gap-2">
-                    <button onClick={() => suggest.reset()} className="rounded-2xl border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink" style={{ background: "var(--glass-fill-strong)" }}>
+                    <GlassButton onClick={() => suggest.reset()} className="h-8 px-3 text-xs">
                       Discard
-                    </button>
+                    </GlassButton>
                     <GlassButton accent onClick={acceptSuggestion} disabled={suggest.suggesting} className="h-8 px-3 text-xs">
                       Accept
                     </GlassButton>
@@ -241,10 +268,16 @@ export function DocumentsPanel() {
       {/* Versions overlay */}
       {showVersions && (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/30 backdrop-blur-sm" onClick={() => setShowVersions(false)}>
-          <div className="tile max-h-[70%] w-[28rem] overflow-y-auto p-4" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Version history"
+            className="tile max-h-[70%] w-[28rem] overflow-y-auto p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mb-2 flex items-center">
               <h3 className="font-semibold text-ink">Version history</h3>
-              <button onClick={() => setShowVersions(false)} className="ml-auto text-ink-soft hover:text-ink">✕</button>
+              <IconButton onClick={() => setShowVersions(false)} className="ml-auto" aria-label="Close">✕</IconButton>
             </div>
             {versions.length === 0 && <p className="py-4 text-center text-sm text-ink-soft">No previous versions.</p>}
             {versions.map((v) => (

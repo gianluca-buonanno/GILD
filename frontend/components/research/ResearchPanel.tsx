@@ -7,6 +7,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Research as ResearchIcon, Send, Stop } from "@/components/icons";
+import { EmptyState } from "@/components/shell/EmptyState";
 import { getJSON } from "@/lib/api";
 import { useResearch } from "@/lib/streaming/useResearch";
 
@@ -15,7 +16,7 @@ type FullRun = { run: { query: string; status: string; report: string }; steps: 
 
 export function ResearchPanel() {
   const qc = useQueryClient();
-  const { data: runs = [] } = useQuery({ queryKey: ["research-runs"], queryFn: () => getJSON<RunMeta[]>("/api/m/research/list") });
+  const { data: runs = [], isLoading } = useQuery({ queryKey: ["research-runs"], queryFn: () => getJSON<RunMeta[]>("/api/m/research/list") });
   const r = useResearch();
   const [query, setQuery] = useState("");
 
@@ -43,7 +44,11 @@ export function ResearchPanel() {
           <span className="text-sm font-semibold text-ink">Research</span>
         </div>
         <div className="flex-1 overflow-y-auto p-2">
-          {runs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No runs yet.</p>}
+          {isLoading ? (
+            <p className="px-2 py-4 text-center text-xs text-ink-soft">Loading…</p>
+          ) : (
+            runs.length === 0 && <p className="px-2 py-4 text-center text-xs text-ink-soft">No runs yet.</p>
+          )}
           {runs.map((run) => (
             <button key={run.id} onClick={() => openRun(run)} className="block w-full truncate rounded-xl px-2 py-2 text-left text-sm text-ink hover:bg-[var(--accent-soft)]">
               <span className="text-[10px] text-ink-soft">{run.status}</span>
@@ -56,15 +61,17 @@ export function ResearchPanel() {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {r.steps.length === 0 && !r.report && (
-            <div className="grid h-full place-items-center px-6 text-center text-sm text-ink-soft">
-              Ask a research question — GILD will search the web, read sources, and write a cited report.
-            </div>
+            <EmptyState
+              icon={ResearchIcon}
+              title="Deep Research"
+              subtitle="Ask a question — GILD searches the web, reads sources, and writes a cited report."
+            />
           )}
           {r.steps.length > 0 && (
             <div className="tile space-y-1 p-3">
               {r.steps.map((s, i) => (
                 <div key={i} className="flex items-center gap-2 text-[13px]">
-                  <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase" style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}>{s.kind}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase" style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}>{s.kind}</span>
                   <span className="text-ink">{s.title}</span>
                   {r.running && i === r.steps.length - 1 && <span className="text-[11px] text-ink-soft">…</span>}
                 </div>

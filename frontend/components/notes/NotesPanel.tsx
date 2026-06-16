@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Notes as NotesIcon, Plus } from "@/components/icons";
+import { EmptyState } from "@/components/shell/EmptyState";
+import { IconButton } from "@/components/shell/IconButton";
 import { getJSON, postJSON } from "@/lib/api";
 
 type Note = {
@@ -34,12 +36,14 @@ export function NotesPanel() {
   const active = notes.find((n) => n.id === activeId) ?? null;
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [saved, setSaved] = useState(true);
   const saveTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (active) {
       setTitle(active.title);
       setBody(active.body);
+      setSaved(true);
     }
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -47,11 +51,13 @@ export function NotesPanel() {
   const save = async (fields: Record<string, unknown>) => {
     if (!activeId) return;
     await postJSON("/api/m/notes/update", { id: activeId, ...fields });
+    setSaved(true);
     refresh();
   };
   const onEdit = (t: string, b: string) => {
     setTitle(t);
     setBody(b);
+    setSaved(false);
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => save({ title: t, body: b }), 700);
   };
@@ -84,7 +90,7 @@ export function NotesPanel() {
                 {n.remind_at ? "⏰ " : ""}
                 {n.title || "Untitled"}
               </button>
-              <button onClick={() => del(n.id)} className="text-ink-soft opacity-0 group-hover:opacity-100 hover:text-ink" aria-label="Delete">✕</button>
+              <IconButton revealOnHover onClick={() => del(n.id)} aria-label="Delete">✕</IconButton>
             </div>
           ))}
         </div>
@@ -92,14 +98,21 @@ export function NotesPanel() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {!active ? (
-          <div className="grid flex-1 place-items-center text-sm text-ink-soft">Select a note, or create one with +.</div>
+          <EmptyState
+            icon={NotesIcon}
+            title="No note selected"
+            subtitle="Pick a note on the left, or create one with +."
+          />
         ) : (
           <>
-            <input
-              value={title}
-              onChange={(e) => onEdit(e.target.value, body)}
-              className="border-b border-[var(--glass-stroke)] bg-transparent px-4 py-3 text-sm font-semibold text-ink outline-none"
-            />
+            <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
+              <input
+                value={title}
+                onChange={(e) => onEdit(e.target.value, body)}
+                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink outline-none"
+              />
+              <span className="text-[11px] text-ink-soft">{saved ? "Saved" : "Saving…"}</span>
+            </header>
             <textarea
               value={body}
               onChange={(e) => onEdit(title, e.target.value)}

@@ -72,8 +72,10 @@ export function useResearch() {
       setError(null);
       setRunId(id);
       setRunning(true);
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
       try {
-        const res = await fetch(`${API_BASE}/api/m/research/stream/${id}`);
+        const res = await fetch(`${API_BASE}/api/m/research/stream/${id}`, { signal: ctrl.signal });
         if (res.ok && res.body) await consume(res);
       } catch {
         /* ignore */
@@ -86,5 +88,7 @@ export function useResearch() {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
+  // Note: intentionally NO abort-on-unmount here. A research run is server-backed and
+  // reconnectable, so switching tabs lets it finish; reconnect_stream tails it from the DB.
   return { steps, report, running, runId, error, run, reconnect, stop, setSteps, setReport };
 }

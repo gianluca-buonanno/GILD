@@ -23,6 +23,19 @@
   --accent-2: #0487bd;
   --accent-soft: rgba(6, 167, 223, 0.16);
 
+  /* Semantic status colors — flip per theme so panels never hardcode hex. */
+  --ok: #0e9f6e;
+  --ok-soft: rgba(14, 159, 110, 0.16);
+  --warn: #b6760a;
+  --warn-soft: rgba(182, 118, 10, 0.16);
+  --info: #0487bd;
+  --info-soft: rgba(4, 135, 189, 0.16);
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.14);
+  --muted: #5f7e92;
+  --code-surface: rgba(5, 50, 71, 0.08);
+  --code-ink: #053247;
+
   --text-primary: #053247;
   --text-secondary: #2f6079;
 
@@ -57,6 +70,19 @@
   --accent-2: #0a78aa;
   --accent-soft: rgba(41, 194, 255, 0.16);
 
+  /* Semantic status colors — dark-theme values, same token names. */
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.18);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.18);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.18);
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.18);
+  --muted: #9fc2d6;
+  --code-surface: rgba(255, 255, 255, 0.08);
+  --code-ink: #e8f6ff;
+
   --text-primary: #e8f6ff;
   --text-secondary: #9fc2d6;
 
@@ -79,6 +105,15 @@
   --color-ink: var(--text-primary);
   --color-ink-soft: var(--text-secondary);
   --color-glass-stroke: var(--glass-stroke);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-muted: var(--muted);
   --radius-glass: 18px;
   --font-sans: var(--font-sans);
 }
@@ -127,6 +162,13 @@ body::before {
   to {
     transform: translate3d(3%, 2%, 0) scale(1.08);
   }
+}
+
+/* Keyboard focus ring — visible on every focusable control; mouse clicks don't trigger it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 
 /* ── Glass primitives ─────────────────────────────────────────────────────
@@ -255,8 +297,8 @@ body::before {
   padding: 0.9em 1em;
   border-radius: 12px;
   overflow-x: auto;
-  background: rgba(2, 16, 24, 0.5);
-  color: #e8f6ff;
+  background: var(--code-surface);
+  color: var(--code-ink);
   border: 1px solid var(--glass-stroke);
 }
 .gild-md pre code {

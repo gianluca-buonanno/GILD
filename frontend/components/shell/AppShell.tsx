@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import { useEffect } from "react";
 
 import { SMOOTH } from "@/lib/motion";
 import { useUI } from "@/store/ui";
@@ -11,6 +12,16 @@ import { Topbar } from "./Topbar";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { sidebarOpen, setSidebarOpen } = useUI();
+
+  // Close the mobile nav drawer on Escape.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarOpen, setSidebarOpen]);
 
   return (
     <div className="flex h-[100dvh] w-full gap-3 p-3 md:p-4">
@@ -31,6 +42,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setSidebarOpen(false)}
             />
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation"
               className="fixed left-0 top-0 z-50 h-full p-3 md:hidden"
               initial={{ x: -300 }}
               animate={{ x: 0 }}

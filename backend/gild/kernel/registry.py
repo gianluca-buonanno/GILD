@@ -1,4 +1,4 @@
-"""Shared registries: providers (Phase 1) and tools (Phase 3 stub)."""
+"""Provider registry (id -> ModelProvider). The tool registry lives in gild/tools/base.py."""
 
 from __future__ import annotations
 
@@ -20,16 +20,3 @@ class ProviderRegistry:
 
     def default(self) -> ModelProvider | None:
         return next(iter(self._providers.values()), None)
-
-
-class ToolRegistry:
-    """Agent tool registry — populated in Phase 3; defined now so the seam exists."""
-
-    def __init__(self) -> None:
-        self._tools: dict[str, object] = {}
-
-    def register(self, name: str, tool: object) -> None:
-        self._tools[name] = tool
-
-    def all(self) -> list[object]:
-        return list(self._tools.values())

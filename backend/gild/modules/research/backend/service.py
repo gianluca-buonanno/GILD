@@ -30,6 +30,10 @@ SOURCES_PER_QUERY = 2
 MAX_SOURCES = 6
 FETCH_CHARS = 3000
 
+# Run ids whose producer task is alive in this process. Lets reconnect_stream tell a run that's
+# still in progress from one orphaned mid-session (producer died on client disconnect / crash).
+_active: set[str] = set()
+
 _SYNTH_SYS = (
     "You are a research assistant. Write a clear, well-structured report answering the question "
     "using ONLY the provided sources. Cite inline as [1], [2], etc. End with a '## Sources' list "
@@ -75,6 +79,7 @@ async def run_pipeline(app: Any, query: str) -> AsyncIterator[dict]:
         await db.commit()
         await db.refresh(run)
         run_id = run.id
+    _active.add(run_id)
     yield {"type": "run", "run_id": run_id}
 
     provider = app.state.providers.get("ollama") or app.state.providers.default()
@@ -158,6 +163,8 @@ async def run_pipeline(app: Any, query: str) -> AsyncIterator[dict]:
                 await db.commit()
         yield await _add_step(run_id, "error", f"Error: {exc}")
         yield {"type": "done", "status": "error"}
+    finally:
+        _active.discard(run_id)
 
 
 async def reconnect_stream(run_id: str) -> AsyncIterator[dict]:
@@ -181,6 +188,16 @@ async def reconnect_stream(run_id: str) -> AsyncIterator[dict]:
             if run.report:
                 yield {"type": "report", "content": run.report}
             yield {"type": "done", "status": run.status}
+            return
+        if run_id not in _active:
+            # Producer task died (client disconnect / crash) without finalizing → orphaned.
+            async with SessionLocal() as db:
+                orphan = await db.get(ResearchRun, run_id)
+                if orphan and orphan.status == "running":
+                    orphan.status = "interrupted"
+                    db.add(orphan)
+                    await db.commit()
+            yield {"type": "done", "status": "interrupted"}
             return
         await asyncio.sleep(1.5)
 

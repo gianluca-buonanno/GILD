@@ -7,6 +7,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Agent as AgentIcon, Send, Stop } from "@/components/icons";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { bubbleIn } from "@/lib/motion";
 import { type Step, type ToolStep, useAgentStream } from "@/lib/streaming/useAgentStream";
 import { useChatModel } from "@/lib/useChatModel";
@@ -34,8 +35,8 @@ function ToolCard({ step, onApprove }: { step: ToolStep; onApprove: (id: string,
           <span
             className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
             style={{
-              color: denied ? "#fb7185" : step.approval === "approved" ? "#10b981" : "#f59e0b",
-              background: denied ? "rgba(251,113,133,.16)" : step.approval === "approved" ? "rgba(16,185,129,.16)" : "rgba(245,158,11,.16)",
+              color: denied ? "var(--danger)" : step.approval === "approved" ? "var(--ok)" : "var(--warn)",
+              background: denied ? "var(--danger-soft)" : step.approval === "approved" ? "var(--ok-soft)" : "var(--warn-soft)",
             }}
           >
             {step.approval}
@@ -46,7 +47,7 @@ function ToolCard({ step, onApprove }: { step: ToolStep; onApprove: (id: string,
         )}
       </div>
       {Object.keys(step.args).length > 0 && (
-        <pre className="mt-1 overflow-x-auto rounded-lg bg-black/20 px-2 py-1 text-[11px] text-ink-soft">
+        <pre className="mt-1 overflow-x-auto rounded-lg bg-[var(--code-surface)] px-2 py-1 text-[11px] text-ink-soft">
           {summarize(step.args)}
         </pre>
       )}
@@ -57,13 +58,9 @@ function ToolCard({ step, onApprove }: { step: ToolStep; onApprove: (id: string,
           <GlassButton accent onClick={() => onApprove(step.id, true)} className="h-8 px-3 text-xs">
             Approve
           </GlassButton>
-          <button
-            onClick={() => onApprove(step.id, false)}
-            className="rounded-2xl border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-            style={{ background: "var(--glass-fill-strong)" }}
-          >
+          <GlassButton onClick={() => onApprove(step.id, false)} className="h-8 px-3 text-xs">
             Deny
-          </button>
+          </GlassButton>
         </div>
       )}
 
@@ -103,10 +100,19 @@ export function AgentPanel() {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const pinnedRef = useRef(true);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [steps, task]);
+    const el = scrollRef.current;
+    if (el && pinnedRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : "smooth" });
+    }
+  }, [steps, task, running]);
 
   useLayoutEffect(() => {
     const ta = taRef.current;
@@ -124,15 +130,9 @@ export function AgentPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <AgentIcon className="text-accent" />
-        <div>
-          <h1 className="text-sm font-semibold text-ink">Agent</h1>
-          <p className="text-[11px] text-ink-soft">Tools · web · files · shell · memory — with approval</p>
-        </div>
-      </header>
+      <PanelHeader icon={AgentIcon} title="Agent" subtitle="Tools · web · files · shell · memory — with approval" />
 
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-5">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-3 overflow-y-auto px-4 py-5">
         {!task ? (
           <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
             <div className="grid h-16 w-16 place-items-center rounded-3xl text-white shadow-[var(--shadow-soft)]" style={{ background: "var(--bubble-user)" }}>

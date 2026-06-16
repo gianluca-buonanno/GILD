@@ -6,6 +6,8 @@ import { useState } from "react";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Tasks as TasksIcon } from "@/components/icons";
+import { IconButton } from "@/components/shell/IconButton";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { getJSON, postJSON } from "@/lib/api";
 
 type Todo = { id: string; text: string; done: boolean };
@@ -46,10 +48,7 @@ export function TasksPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <TasksIcon className="text-accent" />
-        <h1 className="text-sm font-semibold text-ink">Tasks</h1>
-      </header>
+      <PanelHeader icon={TasksIcon} title="Tasks" subtitle="To-dos & scheduled AI tasks" />
 
       <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-2">
         {/* Todos */}
@@ -74,9 +73,12 @@ export function TasksPanel() {
                 className="h-4 w-4 accent-[var(--accent)]"
               />
               <span className={t.done ? "flex-1 text-ink-soft line-through" : "flex-1 text-ink"}>{t.text}</span>
-              <button onClick={() => postJSON("/api/m/tasks/todos/delete", { id: t.id }).then(rTodos)} className="text-ink-soft hover:text-ink">✕</button>
+              <IconButton onClick={() => postJSON("/api/m/tasks/todos/delete", { id: t.id }).then(rTodos)} aria-label="Delete to-do">✕</IconButton>
             </div>
           ))}
+          {todos.length === 0 && (
+            <p className="px-1 py-2 text-center text-xs text-ink-soft">No to-dos yet — add one above.</p>
+          )}
         </section>
 
         {/* Scheduled tasks */}
@@ -102,16 +104,19 @@ export function TasksPanel() {
                 <button
                   onClick={() => postJSON("/api/m/tasks/tasks/update", { id: t.id, enabled: !t.enabled }).then(rTasks)}
                   className="ml-auto rounded-full px-2 py-0.5 text-[11px]"
-                  style={{ background: t.enabled ? "rgba(16,185,129,.16)" : "var(--glass-fill-strong)", color: t.enabled ? "#10b981" : "var(--text-secondary)" }}
+                  style={{ background: t.enabled ? "var(--ok-soft)" : "var(--glass-fill-strong)", color: t.enabled ? "var(--ok)" : "var(--text-secondary)" }}
                 >
                   {t.enabled ? "enabled" : "paused"}
                 </button>
                 <button onClick={() => postJSON("/api/m/tasks/tasks/run", { id: t.id }).then(rTasks)} className="rounded-full px-2 py-0.5 text-[11px]" style={{ background: "var(--accent-soft)", color: "var(--text-primary)" }}>Run now</button>
-                <button onClick={() => postJSON("/api/m/tasks/tasks/delete", { id: t.id }).then(rTasks)} className="text-ink-soft hover:text-ink">✕</button>
+                <IconButton onClick={() => postJSON("/api/m/tasks/tasks/delete", { id: t.id }).then(rTasks)} aria-label="Delete task">✕</IconButton>
               </div>
               {t.last_result && <p className="line-clamp-3 text-[12px] text-ink-soft">↳ {t.last_result}</p>}
             </div>
           ))}
+          {tasks.length === 0 && (
+            <p className="px-1 py-2 text-center text-xs text-ink-soft">No scheduled tasks yet.</p>
+          )}
         </section>
       </div>
     </GlassPanel>

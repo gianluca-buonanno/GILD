@@ -21,8 +21,6 @@ from fastapi.staticfiles import StaticFiles
 from .config import get_settings
 from .db.migrate import init_db
 from .db.settings import get_setting
-from .kernel.events import EventBus
-from .kernel.jobs import JobRegistry
 from .kernel.loader import discover
 from .kernel.registry import ProviderRegistry
 from .kernel.routes import router as kernel_router
@@ -88,9 +86,6 @@ async def lifespan(app: FastAPI):
     for _m in MANIFESTS:
         tools.register_all(getattr(_m, "tools", []) or [])
     app.state.tools = tools
-
-    app.state.events = EventBus()
-    app.state.jobs = JobRegistry()
     app.state.manifests = MANIFESTS
 
     await init_db()

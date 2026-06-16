@@ -114,36 +114,52 @@ export function NetworkToggle() {
       body: JSON.stringify(body),
     });
 
-  const showFlash = (msg: string, ms = 1800) => {
+  const flashTimer = useRef<number | null>(null);
+  const showFlash = useCallback((msg: string, ms = 1800) => {
     setFlash(msg);
-    window.setTimeout(() => setFlash(null), ms);
-  };
+    if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlash(null), ms);
+  }, []);
+  useEffect(
+    () => () => {
+      if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    },
+    [],
+  );
 
   const onToggle = async () => {
     if (locked) {
       showFlash("Locked — hold the lock to change", 2200);
       return;
     }
-    await post("/api/kernel/network", { offline: !offline });
-    qc.invalidateQueries({ queryKey: ["network"] });
-    qc.invalidateQueries({ queryKey: ["capabilities"] });
+    try {
+      const res = await post("/api/kernel/network", { offline: !offline });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      qc.invalidateQueries({ queryKey: ["network"] });
+      qc.invalidateQueries({ queryKey: ["capabilities"] });
+    } catch {
+      showFlash("Couldn't reach the server", 2200);
+    }
   };
 
   const onToggleLock = useCallback(async () => {
-    const res = await post("/api/kernel/network/lock", { locked: !locked });
-    if (res.ok) {
+    try {
+      const res = await post("/api/kernel/network/lock", { locked: !locked });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       qc.invalidateQueries({ queryKey: ["network"] });
       qc.invalidateQueries({ queryKey: ["capabilities"] });
       showFlash(!locked ? "Locked" : "Unlocked", 1400);
+    } catch {
+      showFlash("Couldn't reach the server", 2200);
     }
-  }, [locked, qc]);
+  }, [locked, qc, showFlash]);
 
   if (!mounted) return null;
 
   return (
     <div className="relative">
       <div className="tile flex items-center gap-2 px-2.5 py-1.5">
-        <span style={{ color: offline ? "#10b981" : "var(--accent)" }}>
+        <span style={{ color: offline ? "var(--ok)" : "var(--accent)" }}>
           {offline ? <Lock size={16} /> : <Globe size={16} />}
         </span>
         <span className="hidden text-[12px] font-medium text-ink sm:inline">
@@ -159,7 +175,7 @@ export function NetworkToggle() {
           onClick={onToggle}
           className="relative h-[22px] w-[40px] shrink-0 rounded-full transition-colors"
           style={{
-            background: offline ? "rgba(16,185,129,0.45)" : "var(--accent)",
+            background: offline ? "color-mix(in srgb, var(--ok) 45%, transparent)" : "var(--accent)",
             opacity: locked ? 0.6 : 1,
             cursor: locked ? "not-allowed" : "pointer",
           }}

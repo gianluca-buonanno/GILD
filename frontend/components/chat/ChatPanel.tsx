@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
@@ -73,10 +74,21 @@ export function ChatPanel() {
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const pinnedRef = useRef(true);
 
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  // Auto-follow the stream, but only while pinned to the bottom, and instantly while streaming
+  // (re-issuing a smooth scroll on every token fights itself and yanks a user who scrolled up).
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    const el = scrollRef.current;
+    if (el && pinnedRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: streaming ? "auto" : "smooth" });
+    }
+  }, [messages, streaming]);
 
   // Auto-grow the textarea.
   useLayoutEffect(() => {
@@ -95,32 +107,23 @@ export function ChatPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-3">
-        <Sparkles className="text-accent" />
-        <h1 className="text-sm font-semibold text-ink">Chat</h1>
+      <PanelHeader icon={Sparkles} title="Chat" subtitle="Local · private">
         <ModelPicker />
-        <div className="ml-auto flex items-center gap-2">
-          {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
-          <button
-            onClick={distill}
-            disabled={!sessionId || streaming || distilling}
-            title="Distill this chat into long-term memory"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink disabled:opacity-40"
-            style={{ background: "var(--glass-fill-strong)" }}
-          >
-            <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
-          </button>
-          <button
-            onClick={newChat}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-stroke)] px-3 py-1.5 text-xs text-ink"
-            style={{ background: "var(--glass-fill-strong)" }}
-          >
-            <Plus size={15} /> New chat
-          </button>
-        </div>
-      </header>
+        {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
+        <GlassButton
+          onClick={distill}
+          disabled={!sessionId || streaming || distilling}
+          title="Distill this chat into long-term memory"
+          className="h-8 gap-1.5 px-3 text-xs"
+        >
+          <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
+        </GlassButton>
+        <GlassButton onClick={newChat} className="h-8 gap-1.5 px-3 text-xs">
+          <Plus size={15} /> New chat
+        </GlassButton>
+      </PanelHeader>
 
-      <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
           <EmptyState onPick={(p) => send(p)} />
         ) : (

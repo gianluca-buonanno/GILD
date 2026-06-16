@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getJSON } from "@/lib/api";
-import { cn } from "@/lib/cn";
 
 type Caps = {
   offline: boolean;
@@ -23,8 +22,11 @@ export function CapabilityBadge() {
   return (
     <div className="tile flex items-center gap-2 px-3 py-1.5 text-xs text-ink-soft">
       <span
-        className={cn("h-2 w-2 rounded-full", up ? "bg-emerald-400" : "bg-rose-400")}
-        style={{ boxShadow: up ? "0 0 8px #34d399" : "0 0 8px #fb7185" }}
+        className="h-2 w-2 rounded-full"
+        style={{
+          background: up ? "var(--ok)" : "var(--danger)",
+          boxShadow: up ? "0 0 8px var(--ok)" : "0 0 8px var(--danger)",
+        }}
       />
       <span className="hidden sm:inline">{up ? "Ollama online" : "Ollama offline"}</span>
     </div>
