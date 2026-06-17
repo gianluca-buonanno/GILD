@@ -11,17 +11,39 @@ import { postJSON } from "@/lib/api";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
 
+import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
 import { ModelPicker } from "./ModelPicker";
 
-const EXAMPLES = [
+const EXAMPLE_POOL = [
   "Explain quantum entanglement simply",
   "Write a haiku about local AI",
   "Draft a polite out-of-office email",
   "Give me 5 dinner ideas with chicken",
+  "Summarize the plot of Hamlet in 3 sentences",
+  "Explain how HTTPS works to a 10-year-old",
+  "Write a SQL query to find duplicate rows",
+  "Brainstorm names for a cozy coffee shop",
+  "Suggest a 20-minute bodyweight workout",
+  "Turn rough notes into a tweet thread",
+  "Explain the difference between TCP and UDP",
+  "Write a strong cover-letter opening line",
+  "Give me a regex to validate emails",
+  "Plan a weekend itinerary for Kyoto",
+  "Explain monads without the jargon",
+  "What are good first steps to learn Rust?",
 ];
 
-function EmptyState({ onPick }: { onPick: (p: string) => void }) {
+function pick<T>(arr: T[], n: number): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, n);
+}
+
+function EmptyState({ onPick, examples }: { onPick: (p: string) => void; examples: string[] }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
       <div
@@ -37,7 +59,7 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
         </p>
       </div>
       <div className="grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
-        {EXAMPLES.map((e) => (
+        {examples.map((e) => (
           <button
             key={e}
             onClick={() => onPick(e)}
@@ -53,8 +75,12 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
 
 export function ChatPanel() {
   const { model, options } = useChatModel();
-  const { messages, streaming, error, sessionId, send, stop, newChat } = useChatStream(model, options);
+  const { messages, streaming, error, sessionId, send, stop, newChat, loadSession } = useChatStream(model, options);
   const [input, setInput] = useState("");
+  // Start with a deterministic slice (matches SSR → no hydration mismatch), then shuffle on the
+  // client so each visit shows a fresh set.
+  const [examples, setExamples] = useState<string[]>(() => EXAMPLE_POOL.slice(0, 4));
+  useEffect(() => setExamples(pick(EXAMPLE_POOL, 4)), []);
   const [distillMsg, setDistillMsg] = useState<string | null>(null);
   const [distilling, setDistilling] = useState(false);
 
@@ -118,6 +144,7 @@ export function ChatPanel() {
         >
           <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
         </GlassButton>
+        <ChatHistory currentId={sessionId} onLoad={loadSession} />
         <GlassButton onClick={newChat} className="h-8 gap-1.5 px-3 text-xs">
           <Plus size={15} /> New chat
         </GlassButton>
@@ -125,7 +152,7 @@ export function ChatPanel() {
 
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
-          <EmptyState onPick={(p) => send(p)} />
+          <EmptyState onPick={(p) => send(p)} examples={examples} />
         ) : (
           <AnimatePresence initial={false}>
             {messages.map((m, i) => (

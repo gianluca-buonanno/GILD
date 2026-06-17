@@ -64,6 +64,15 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
     setError(null);
   }, []);
 
+  /** Load a persisted session's messages into the view (used by chat history). */
+  const loadSession = useCallback((id: string, msgs: ChatMessage[]) => {
+    abortRef.current?.abort();
+    sessionIdRef.current = id;
+    setSessionId(id);
+    setMessages(msgs);
+    setError(null);
+  }, []);
+
   const send = useCallback(
     async (content: string) => {
       if (streaming || !content.trim()) return;
@@ -141,5 +150,5 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
     };
   }, [cancelRaf]);
 
-  return { messages, streaming, error, sessionId, send, stop, newChat };
+  return { messages, streaming, error, sessionId, send, stop, newChat, loadSession };
 }

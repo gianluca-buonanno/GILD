@@ -187,6 +187,14 @@ export const Email = (p: IconProps) => (
   </Svg>
 );
 
+export const History = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.1 9a9 9 0 1 1-.9 4.5" />
+    <path d="M3 4v5h5" />
+    <path d="M12 8v4.5l3 1.8" />
+  </Svg>
+);
+
 export const Library = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 6.5C10.5 5.5 8 5 4 5v13c4 0 6.5.5 8 1.6 1.5-1.1 4-1.6 8-1.6V5c-4 0-6.5.5-8 1.5z" />

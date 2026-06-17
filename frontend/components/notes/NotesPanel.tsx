@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { Markdown } from "@/components/chat/Markdown";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Notes as NotesIcon, Plus } from "@/components/icons";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -37,13 +38,16 @@ export function NotesPanel() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [saved, setSaved] = useState(true);
+  const [preview, setPreview] = useState(false);
   const saveTimer = useRef<number | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (active) {
       setTitle(active.title);
       setBody(active.body);
       setSaved(true);
+      setPreview(false);
     }
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -61,6 +65,41 @@ export function NotesPanel() {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => save({ title: t, body: b }), 700);
   };
+
+  // Markdown formatting helpers — wrap the selection or prefix the current line.
+  const applyWrap = (before: string, after = before) => {
+    const ta = bodyRef.current;
+    if (!ta) return;
+    const s = ta.selectionStart;
+    const e = ta.selectionEnd;
+    const sel = body.slice(s, e) || "text";
+    onEdit(title, body.slice(0, s) + before + sel + after + body.slice(e));
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.selectionStart = s + before.length;
+      ta.selectionEnd = s + before.length + sel.length;
+    });
+  };
+  const applyLine = (prefix: string) => {
+    const ta = bodyRef.current;
+    if (!ta) return;
+    const s = ta.selectionStart;
+    const lineStart = body.lastIndexOf("\n", s - 1) + 1;
+    onEdit(title, body.slice(0, lineStart) + prefix + body.slice(lineStart));
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = s + prefix.length;
+    });
+  };
+  const TOOLBAR: { label: string; on: () => void; title: string }[] = [
+    { label: "B", title: "Bold", on: () => applyWrap("**") },
+    { label: "I", title: "Italic", on: () => applyWrap("_") },
+    { label: "H1", title: "Heading 1", on: () => applyLine("# ") },
+    { label: "H2", title: "Heading 2", on: () => applyLine("## ") },
+    { label: "•", title: "List", on: () => applyLine("- ") },
+    { label: "❝", title: "Quote", on: () => applyLine("> ") },
+    { label: "</>", title: "Code", on: () => applyWrap("`") },
+  ];
   const newNote = async () => {
     const n = await postJSON<Note>("/api/m/notes/create", { title: "Untitled note" });
     refresh();
@@ -105,20 +144,56 @@ export function NotesPanel() {
           />
         ) : (
           <>
-            <header className="flex items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
+            <header className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
               <input
                 value={title}
                 onChange={(e) => onEdit(e.target.value, body)}
-                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink outline-none"
+                placeholder="Untitled"
+                aria-label="Note title"
+                className="min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:text-ink-soft/50"
               />
               <span className="text-[11px] text-ink-soft">{saved ? "Saved" : "Saving…"}</span>
+              <button
+                onClick={() => setPreview((p) => !p)}
+                className="rounded-lg border border-[var(--glass-stroke)] px-2 py-1 text-[11px] text-ink"
+                style={{ background: "var(--glass-fill-strong)" }}
+              >
+                {preview ? "Edit" : "Preview"}
+              </button>
             </header>
-            <textarea
-              value={body}
-              onChange={(e) => onEdit(title, e.target.value)}
-              placeholder="Write your note…"
-              className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 text-[15px] leading-relaxed text-ink outline-none placeholder:text-ink-soft/60"
-            />
+
+            {!preview && (
+              <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--glass-stroke)] px-3 py-1.5">
+                {TOOLBAR.map((b) => (
+                  <button
+                    key={b.label}
+                    onClick={b.on}
+                    title={b.title}
+                    className="rounded-md px-2 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {preview ? (
+              <div className="min-h-0 flex-1 overflow-auto px-4 py-3 text-[15px] leading-relaxed text-ink">
+                {body.trim() ? (
+                  <Markdown content={body} />
+                ) : (
+                  <span className="text-ink-soft">Nothing to preview yet.</span>
+                )}
+              </div>
+            ) : (
+              <textarea
+                ref={bodyRef}
+                value={body}
+                onChange={(e) => onEdit(title, e.target.value)}
+                placeholder="Write your note… (Markdown supported)"
+                className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 text-[15px] leading-relaxed text-ink outline-none placeholder:text-ink-soft/60"
+              />
+            )}
             <div className="flex flex-wrap items-center gap-3 border-t border-[var(--glass-stroke)] px-4 py-2.5 text-xs text-ink-soft">
               <span>Remind me:</span>
               <input

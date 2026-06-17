@@ -78,6 +78,14 @@ async def _ensure_session(db: Any, session_id: str | None, model: str | None) ->
     return sess
 
 
+def _title_from(content: str) -> str:
+    """A concise session title from the first user message (whitespace-collapsed, ~48 chars)."""
+    s = " ".join(content.strip().split())
+    if not s:
+        return "New chat"
+    return s[:48].rstrip() + "…" if len(s) > 48 else s
+
+
 async def run_chat_stream(
     app: Any,
     session_id: str | None,
@@ -99,7 +107,9 @@ async def run_chat_stream(
         sid = sess.id
         if not sess.model:
             sess.model = model
-            db.add(sess)
+        if not session_id:  # brand-new session → name it from the first message
+            sess.title = _title_from(content)
+        db.add(sess)
         db.add(ChatMessage(session_id=sid, role="user", content=content))
         await db.commit()
         history = (
