@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Globe, Lock, LockOpen } from "@/components/icons";
+import { Globe, Lock, LockOpen, Shield } from "@/components/icons";
 import { API_BASE, getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 
@@ -160,7 +160,7 @@ export function NetworkToggle() {
     <div className="relative">
       <div className="tile flex items-center gap-2 px-2.5 py-1.5">
         <span style={{ color: offline ? "var(--ok)" : "var(--accent)" }}>
-          {offline ? <Lock size={16} /> : <Globe size={16} />}
+          {offline ? <Shield size={16} /> : <Globe size={16} />}
         </span>
         <span className="hidden text-[12px] font-medium text-ink sm:inline">
           {offline ? "Local only" : "Network"}

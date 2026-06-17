@@ -41,10 +41,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         >
           <Sparkles />
         </span>
-        <div>
-          <div className="text-lg font-semibold leading-none text-ink">GILD</div>
-          <div className="text-[11px] text-ink-soft">Locally Deployed</div>
-        </div>
+        <div className="text-lg font-semibold leading-none text-ink">GILD</div>
       </div>
 
       <nav className="flex flex-col gap-1">
@@ -95,7 +92,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </div>
 
-      <div className="mt-auto px-3 pt-3 text-[11px] text-ink-soft/70">Phase 2 · Cookbook</div>
     </GlassPanel>
   );
 }

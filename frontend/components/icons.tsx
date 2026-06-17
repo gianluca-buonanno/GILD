@@ -93,6 +93,13 @@ export const LockOpen = (p: IconProps) => (
   </Svg>
 );
 
+export const Shield = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3l7 3v5c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V6z" />
+    <path d="M9.2 12.2l1.9 1.9 3.7-4" />
+  </Svg>
+);
+
 export const Cookbook = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 5a2 2 0 0 1 2-2h11v18H6a2 2 0 0 1-2-2z" />

@@ -170,9 +170,6 @@ export function ChatPanel() {
             </GlassButton>
           )}
         </div>
-        <p className="px-2 pt-1.5 text-center text-[11px] text-ink-soft/60">
-          Local · private · Enter to send · Shift+Enter for newline
-        </p>
       </div>
     </GlassPanel>
   );

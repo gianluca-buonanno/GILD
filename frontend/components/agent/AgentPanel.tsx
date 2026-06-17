@@ -204,9 +204,6 @@ export function AgentPanel() {
             </GlassButton>
           )}
         </div>
-        <p className="px-2 pt-1.5 text-center text-[11px] text-ink-soft/60">
-          Local · private · dangerous tools pause for your approval
-        </p>
       </div>
     </GlassPanel>
   );
