@@ -6,6 +6,8 @@ import { useEffect } from "react";
 import { SMOOTH } from "@/lib/motion";
 import { useUI } from "@/store/ui";
 
+import { BackgroundFX } from "@/components/theme/BackgroundFX";
+
 import { NotificationsWatcher } from "./NotificationsWatcher";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -25,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] w-full gap-3 p-3 md:p-4">
+      <BackgroundFX />
       {/* Desktop sidebar */}
       <div className="hidden shrink-0 md:block">
         <Sidebar />

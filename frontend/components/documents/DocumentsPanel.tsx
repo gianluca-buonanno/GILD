@@ -5,7 +5,8 @@ import { markdown } from "@codemirror/lang-markdown";
 import { unifiedMergeView } from "@codemirror/merge";
 import CodeMirror from "@uiw/react-codemirror";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
+import { themeBase } from "@/lib/theme/themes";
+import { useTheme } from "@/store/theme";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { GlassButton } from "@/components/glass/GlassButton";
@@ -32,8 +33,8 @@ function exts(kind: string) {
 export function DocumentsPanel() {
   const qc = useQueryClient();
   const { model } = useChatModel();
-  const { resolvedTheme } = useTheme();
-  const cmTheme = resolvedTheme === "dark" ? "dark" : "light";
+  const themeId = useTheme((s) => s.themeId);
+  const cmTheme = themeBase(themeId) === "dark" ? "dark" : "light";
 
   const { data: docs = [], isLoading } = useQuery({
     queryKey: ["documents"],

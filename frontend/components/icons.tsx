@@ -93,6 +93,16 @@ export const LockOpen = (p: IconProps) => (
   </Svg>
 );
 
+export const Palette = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.6-1.6 0-.4-.2-.8-.5-1.1-.3-.3-.5-.6-.5-1 0-.8.7-1.4 1.5-1.4H15a4 4 0 0 0 4-4c0-4.4-3.1-8-7-8z" />
+    <circle cx="7.5" cy="11.5" r="1.1" />
+    <circle cx="10.5" cy="7.5" r="1.1" />
+    <circle cx="14.5" cy="7.5" r="1.1" />
+    <circle cx="16.5" cy="11.5" r="1.1" />
+  </Svg>
+);
+
 export const Shield = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3l7 3v5c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V6z" />

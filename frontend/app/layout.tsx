@@ -26,6 +26,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="aqua" suppressHydrationWarning>
       <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var r=localStorage.getItem('gild-theme');if(!r)return;var s=JSON.parse(r);var id=s&&s.state&&s.state.themeId;if(!id)return;var d=document.documentElement;d.setAttribute('data-theme',id);d.style.colorScheme=['dark','space','synthwave','terminal','ocean','blackout'].indexOf(id)>=0?'dark':'light';}catch(e){}})();",
+          }}
+        />
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>

@@ -2,7 +2,7 @@
 
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Menu, Sparkles } from "@/components/icons";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ThemeStudio } from "@/components/theme/ThemeStudio";
 import { useUI } from "@/store/ui";
 
 import { CapabilityBadge } from "./CapabilityBadge";
@@ -30,7 +30,7 @@ export function Topbar() {
       <div className="ml-auto flex items-center gap-2">
         <CapabilityBadge />
         <NetworkToggle />
-        <ThemeToggle />
+        <ThemeStudio />
       </div>
     </GlassPanel>
   );

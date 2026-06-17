@@ -1,0 +1,220 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { Palette } from "@/components/icons";
+import { SNAPPY } from "@/lib/motion";
+import { THEME_MAP, THEMES } from "@/lib/theme/themes";
+import { type Customization, useTheme } from "@/store/theme";
+
+function toHex(c: string): string {
+  const v = c.trim();
+  if (v.startsWith("#")) return v.length === 4 ? "#" + [...v.slice(1)].map((x) => x + x).join("") : v.slice(0, 7);
+  const m = v.match(/rgba?\(([^)]+)\)/);
+  if (m) {
+    const p = m[1].split(",").map((s) => parseInt(s.trim(), 10));
+    return (
+      "#" +
+      p
+        .slice(0, 3)
+        .map((n) => Math.max(0, Math.min(255, n || 0)).toString(16).padStart(2, "0"))
+        .join("")
+    );
+  }
+  return "#888888";
+}
+function readVar(name: string, fb = "#888888"): string {
+  if (typeof window === "undefined") return fb;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return v ? toHex(v) : fb;
+}
+function readPx(name: string, fb: number): number {
+  if (typeof window === "undefined") return fb;
+  const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  return Number.isNaN(n) ? fb : n;
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex items-center justify-between gap-3 py-1.5 text-[12px]">
+      <span className="text-ink-soft">{label}</span>
+      {children}
+    </label>
+  );
+}
+function Slider({ value, onChange, min = 0, max = 1, step = 0.05 }: { value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }) {
+  return (
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="h-1.5 w-36 cursor-pointer accent-[var(--accent)]"
+    />
+  );
+}
+function Color({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      type="color"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-7 w-10 cursor-pointer rounded-md border border-[var(--glass-stroke)] bg-transparent p-0.5"
+    />
+  );
+}
+function Check({ checked, onChange }: { checked: boolean; onChange: (b: boolean) => void }) {
+  return (
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+  );
+}
+
+export function ThemeStudio() {
+  const [open, setOpen] = useState(false);
+  const themeId = useTheme((s) => s.themeId);
+  const setTheme = useTheme((s) => s.setTheme);
+  const customs = useTheme((s) => s.customs);
+  const patch = useTheme((s) => s.patch);
+  const resetCustom = useTheme((s) => s.resetCustom);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const theme = THEME_MAP[themeId];
+  const c: Customization = customs[themeId] ?? {};
+  const set = (p: Customization) => patch(themeId, p);
+  const hasFx = !!theme && theme.fx.kind !== "none" && theme.fx.kind !== "blobs";
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <motion.button
+        aria-label="Themes"
+        whileHover={{ y: -1 }}
+        whileTap={{ scale: 0.95 }}
+        transition={SNAPPY}
+        onClick={() => setOpen((o) => !o)}
+        className="grid h-9 w-9 place-items-center rounded-full border border-[var(--glass-stroke)] text-ink"
+        style={{ background: "var(--glass-fill-strong)" }}
+      >
+        <Palette />
+      </motion.button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={SNAPPY}
+            className="glass absolute right-0 top-[calc(100%+8px)] z-30 flex max-h-[80vh] w-[344px] flex-col overflow-hidden rounded-2xl"
+          >
+            <div className="flex-1 overflow-y-auto p-3">
+              <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Theme</div>
+              <div className="grid grid-cols-2 gap-2">
+                {THEMES.map((t) => {
+                  const active = t.id === themeId;
+                  return (
+                    <motion.button
+                      key={t.id}
+                      onClick={() => setTheme(t.id)}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.97 }}
+                      transition={SNAPPY}
+                      className="relative flex items-center gap-2 rounded-xl border p-2 text-left"
+                      style={{
+                        borderColor: active ? "var(--accent)" : "var(--glass-stroke)",
+                        background: "var(--glass-fill-strong)",
+                      }}
+                    >
+                      <span
+                        className="h-8 w-8 shrink-0 rounded-lg"
+                        style={{ background: t.swatch, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.15)" }}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-medium text-ink">{t.name}</span>
+                        <span className="block text-[10px] text-ink-soft">{t.group}</span>
+                      </span>
+                      {active && (
+                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              <div className="mb-1 mt-4 flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Customize</span>
+                <button onClick={() => resetCustom(themeId)} className="text-[11px] text-ink-soft hover:text-ink">
+                  Reset
+                </button>
+              </div>
+              <div
+                className="rounded-xl border border-[var(--glass-stroke)] px-3 py-1"
+                style={{ background: "var(--glass-fill-strong)" }}
+              >
+                <Row label="Accent">
+                  <Color value={c.accent ?? readVar("--accent")} onChange={(v) => set({ accent: v })} />
+                </Row>
+                <Row label="Accent 2">
+                  <Color value={c.accent2 ?? readVar("--accent-2")} onChange={(v) => set({ accent2: v })} />
+                </Row>
+                <Row label="Text">
+                  <Color value={c.ink ?? readVar("--text-primary")} onChange={(v) => set({ ink: v })} />
+                </Row>
+                <Row label="Glass blur">
+                  <Slider
+                    value={c.blur ?? readPx("--glass-blur", 18)}
+                    min={0}
+                    max={30}
+                    step={1}
+                    onChange={(v) => set({ blur: v })}
+                  />
+                </Row>
+                {hasFx && (
+                  <>
+                    <Row label="Motion">
+                      <Slider value={c.motion ?? theme!.fx.intensity} onChange={(v) => set({ motion: v })} />
+                    </Row>
+                    <Row label="Density">
+                      <Slider value={c.density ?? theme!.fx.density} onChange={(v) => set({ density: v })} />
+                    </Row>
+                    <Row label="Speed">
+                      <Slider value={c.speed ?? theme!.fx.speed} onChange={(v) => set({ speed: v })} />
+                    </Row>
+                  </>
+                )}
+                <Row label="Reduce transparency">
+                  <Check checked={!!c.reduceTransparency} onChange={(b) => set({ reduceTransparency: b })} />
+                </Row>
+                <Row label="Reduce motion">
+                  <Check checked={!!c.reduceMotion} onChange={(b) => set({ reduceMotion: b })} />
+                </Row>
+              </div>
+              <p className="mt-2 px-1 text-[10px] text-ink-soft/60">
+                Tweaks save per-theme. Export / import presets coming next.
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -1,0 +1,232 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { THEME_MAP } from "@/lib/theme/themes";
+import { useTheme } from "@/store/theme";
+
+/** Canvas starfield with drift, twinkle, and occasional shooting stars (Space theme). */
+function Starfield({ density, speed, still }: { density: number; speed: number; still: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = 0;
+    let h = 0;
+    let raf = 0;
+    let stars: { x: number; y: number; z: number; r: number; tw: number }[] = [];
+    let shooting: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+
+    const resize = () => {
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = Math.floor(((w * h) / 9000) * (0.4 + density));
+      stars = Array.from({ length: count }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        z: Math.random() * 0.8 + 0.2,
+        r: Math.random() * 1.3 + 0.2,
+        tw: Math.random() * Math.PI * 2,
+      }));
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const spd = 0.2 + speed * 0.9;
+    const draw = () => {
+      ctx.clearRect(0, 0, w, h);
+      for (const s of stars) {
+        if (!still) {
+          s.tw += 0.02 + s.z * 0.03;
+          s.y += s.z * 0.06 * spd;
+          if (s.y > h) {
+            s.y = 0;
+            s.x = Math.random() * w;
+          }
+        }
+        ctx.globalAlpha = Math.max(0, Math.min(1, 0.45 + Math.sin(s.tw) * 0.35)) * (0.4 + s.z * 0.6);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#e6e9ff";
+        ctx.fill();
+      }
+      if (!still) {
+        if (Math.random() < 0.006 * (0.5 + speed)) {
+          shooting.push({
+            x: Math.random() * w * 0.9,
+            y: Math.random() * h * 0.4,
+            vx: 7 + Math.random() * 5,
+            vy: 3 + Math.random() * 2,
+            life: 1,
+          });
+        }
+        for (const sh of shooting) {
+          sh.x += sh.vx * spd * 2.2;
+          sh.y += sh.vy * spd * 2.2;
+          sh.life -= 0.012;
+          const g = ctx.createLinearGradient(sh.x, sh.y, sh.x - sh.vx * 9, sh.y - sh.vy * 9);
+          g.addColorStop(0, `rgba(255,255,255,${Math.max(0, sh.life)})`);
+          g.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sh.x, sh.y);
+          ctx.lineTo(sh.x - sh.vx * 9, sh.y - sh.vy * 9);
+          ctx.stroke();
+        }
+        shooting = shooting.filter((s) => s.life > 0 && s.x < w + 80 && s.y < h + 80);
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    if (still) {
+      draw();
+      return () => window.removeEventListener("resize", resize);
+    }
+    const loop = () => {
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+    };
+  }, [density, speed, still]);
+
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+}
+
+/** Neon perspective grid + scanline sun (Synthwave theme). */
+function SynthGrid({ speed, still }: { speed: number; still: boolean }) {
+  const dur = 9 / (0.5 + speed);
+  return (
+    <div className="absolute inset-0">
+      <div
+        className="absolute left-1/2 top-[44%] -translate-x-1/2 rounded-full"
+        style={{
+          height: "40vh",
+          width: "40vh",
+          background: "radial-gradient(circle, #ffd23f 0%, #ff45c7 55%, transparent 72%)",
+          opacity: 0.5,
+          WebkitMaskImage: "repeating-linear-gradient(to bottom, #000 0 7px, transparent 7px 12px)",
+          maskImage: "repeating-linear-gradient(to bottom, #000 0 7px, transparent 7px 12px)",
+        }}
+      />
+      <div className="absolute bottom-0 left-0 right-0 h-[52%] overflow-hidden" style={{ perspective: "320px" }}>
+        <div
+          className="absolute inset-[-20%] bottom-0"
+          style={{
+            transform: "rotateX(74deg)",
+            transformOrigin: "bottom",
+            backgroundImage:
+              "linear-gradient(rgba(255,69,199,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(33,230,255,0.38) 1px, transparent 1px)",
+            backgroundSize: "44px 44px",
+            animation: still ? undefined : `gild-grid ${dur}s linear infinite`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Layered swelling waves + rising bubbles (Ocean theme). */
+function OceanWaves({ density, speed, still }: { density: number; speed: number; still: boolean }) {
+  const d = 13 / (0.5 + speed);
+  const bubbles = Math.round(6 + density * 14);
+  return (
+    <div className="absolute inset-x-0 bottom-0 h-[60%]">
+      {[0, 1, 2].map((i) => (
+        <div
+          key={i}
+          className="absolute inset-x-[-50%] bottom-0"
+          style={{
+            height: `${34 + i * 14}%`,
+            background: `radial-gradient(120% 100% at 50% 100%, rgba(39,196,214,${0.2 - i * 0.05}), transparent 70%)`,
+            transformOrigin: "bottom",
+            animation: still ? undefined : `gild-wave ${d + i * 3}s ease-in-out ${i * 0.6}s infinite alternate`,
+          }}
+        />
+      ))}
+      {!still &&
+        Array.from({ length: bubbles }).map((_, i) => (
+          <span
+            key={i}
+            className="absolute bottom-0 rounded-full"
+            style={{
+              left: `${(i * 100) / bubbles}%`,
+              width: 3 + (i % 3) * 2,
+              height: 3 + (i % 3) * 2,
+              background: "rgba(180,240,255,0.4)",
+              animation: `gild-bubble ${6 + (i % 5)}s linear ${(i % 7) * 0.8}s infinite`,
+            }}
+          />
+        ))}
+    </div>
+  );
+}
+
+/** CRT scanlines + vignette + faint flicker (Terminal theme). */
+function Scanlines({ still }: { still: boolean }) {
+  return (
+    <>
+      <div
+        className="absolute inset-0"
+        style={{ background: "repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,0.16) 2px 3px)" }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{ background: "radial-gradient(120% 120% at 50% 50%, transparent 58%, rgba(0,0,0,0.4))" }}
+      />
+      {!still && (
+        <div
+          className="absolute inset-0"
+          style={{ background: "rgba(52,255,122,0.035)", animation: "gild-flicker 4s steps(40) infinite" }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Per-theme animated background. Sits behind all content; honors intensity + reduced-motion. */
+export function BackgroundFX() {
+  const themeId = useTheme((s) => s.themeId);
+  const custom = useTheme((s) => s.customs[s.themeId]);
+  const fx = THEME_MAP[themeId]?.fx;
+
+  const [osReduced, setOsReduced] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const h = () => setOsReduced(m.matches);
+    h();
+    m.addEventListener?.("change", h);
+    return () => m.removeEventListener?.("change", h);
+  }, []);
+
+  if (!fx || fx.kind === "none" || fx.kind === "blobs") return null;
+  const intensity = custom?.motion ?? fx.intensity;
+  if (intensity <= 0) return null;
+  const reduce = osReduced || !!custom?.reduceMotion;
+  const density = custom?.density ?? fx.density;
+  const speed = custom?.speed ?? fx.speed;
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      style={{ opacity: Math.min(1, intensity) }}
+    >
+      {fx.kind === "stars" && <Starfield density={density} speed={speed} still={reduce} />}
+      {fx.kind === "synthwave" && <SynthGrid speed={speed} still={reduce} />}
+      {fx.kind === "ocean" && <OceanWaves density={density} speed={speed} still={reduce} />}
+      {fx.kind === "scanlines" && <Scanlines still={reduce} />}
+    </div>
+  );
+}
