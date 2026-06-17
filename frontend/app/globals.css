@@ -278,6 +278,233 @@
   --muted: #8a857a; --code-surface: rgba(43, 42, 39, 0.06); --code-ink: #2b2a27;
 }
 
+/* ── AURORA (northern-lights) ─────────────────────────────────────────────── */
+:root[data-theme="aurora"] {
+  --bg-base:
+    radial-gradient(120% 80% at 20% 0%, #1f6f5c 0%, transparent 50%),
+    radial-gradient(120% 90% at 90% 10%, #6d4bd0 0%, transparent 50%),
+    linear-gradient(180deg, #07131c 0%, #0a1f2e 55%, #050c14 100%);
+  --glass-fill: rgba(20, 60, 70, 0.28);
+  --glass-fill-strong: rgba(24, 72, 82, 0.42);
+  --glass-stroke: rgba(120, 230, 200, 0.24);
+  --glass-blur: 22px;
+  --gloss-top: rgba(160, 255, 225, 0.14);
+  --accent: #5eead4;
+  --accent-2: #a78bfa;
+  --accent-soft: rgba(94, 234, 212, 0.18);
+  --text-primary: #e6fff7;
+  --text-secondary: #9fd6c8;
+  --shadow-soft: 0 10px 30px -10px rgba(0, 0, 0, 0.65);
+  --bubble-user: linear-gradient(160deg, rgba(94, 234, 212, 0.95), rgba(124, 92, 255, 0.85));
+  --bubble-user-text: #04221b;
+  --bubble-ai: rgba(255, 255, 255, 0.06);
+  --bubble-ai-stroke: rgba(120, 230, 200, 0.18);
+  --blob-a: rgba(45, 212, 160, 0.3);
+  --blob-b: rgba(124, 92, 255, 0.28);
+  --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.18);
+  --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.18);
+  --info: #5eead4; --info-soft: rgba(94, 234, 212, 0.18);
+  --danger: #fb7185; --danger-soft: rgba(251, 113, 133, 0.18);
+  --muted: #9fd6c8; --code-surface: rgba(255, 255, 255, 0.06); --code-ink: #e6fff7;
+}
+
+/* ── MATRIX (green rain, monospace) ───────────────────────────────────────── */
+:root[data-theme="matrix"] {
+  --bg-base:
+    radial-gradient(120% 90% at 50% 0%, #031c08 0%, #010a04 55%, transparent 60%),
+    linear-gradient(180deg, #010703 0%, #000401 100%);
+  --glass-fill: rgba(0, 30, 10, 0.34);
+  --glass-fill-strong: rgba(0, 40, 14, 0.5);
+  --glass-stroke: rgba(34, 255, 102, 0.22);
+  --glass-blur: 6px;
+  --gloss-top: rgba(34, 255, 102, 0.08);
+  --accent: #22ff66;
+  --accent-2: #16c950;
+  --accent-soft: rgba(34, 255, 102, 0.16);
+  --text-primary: #b9ffcb;
+  --text-secondary: #57b878;
+  --shadow-soft: 0 8px 24px -10px rgba(0, 0, 0, 0.85);
+  --bubble-user: linear-gradient(160deg, rgba(34, 255, 102, 0.9), rgba(22, 201, 80, 0.88));
+  --bubble-user-text: #001405;
+  --bubble-ai: rgba(0, 40, 15, 0.5);
+  --bubble-ai-stroke: rgba(34, 255, 102, 0.18);
+  --blob-a: rgba(34, 255, 102, 0.14);
+  --blob-b: rgba(10, 120, 50, 0.16);
+  --ok: #22ff66; --ok-soft: rgba(34, 255, 102, 0.18);
+  --warn: #d7ff4d; --warn-soft: rgba(215, 255, 77, 0.16);
+  --info: #52e0a0; --info-soft: rgba(82, 224, 160, 0.16);
+  --danger: #ff5d5d; --danger-soft: rgba(255, 93, 93, 0.16);
+  --muted: #57b878; --code-surface: rgba(0, 18, 7, 0.6); --code-ink: #b9ffcb;
+  --font-sans: var(--font-mono);
+}
+
+/* ── SAKURA (soft pink, petals) ───────────────────────────────────────────── */
+:root[data-theme="sakura"] {
+  --bg-base:
+    radial-gradient(120% 90% at 20% 0%, #fff5fa 0%, #ffe3ef 45%, transparent 60%),
+    linear-gradient(160deg, #fff0f6 0%, #ffdcea 60%, #ffc9dd 100%);
+  --glass-fill: rgba(255, 255, 255, 0.5);
+  --glass-fill-strong: rgba(255, 255, 255, 0.68);
+  --glass-stroke: rgba(220, 130, 170, 0.22);
+  --glass-blur: 16px;
+  --gloss-top: rgba(255, 255, 255, 0.6);
+  --accent: #e8639b;
+  --accent-2: #c77dff;
+  --accent-soft: rgba(232, 99, 155, 0.14);
+  --text-primary: #5a2a40;
+  --text-secondary: #9c6b80;
+  --shadow-soft: 0 8px 24px -10px rgba(200, 120, 160, 0.35);
+  --bubble-user: linear-gradient(160deg, rgba(232, 99, 155, 0.95), rgba(199, 125, 255, 0.9));
+  --bubble-user-text: #ffffff;
+  --bubble-ai: rgba(255, 255, 255, 0.72);
+  --bubble-ai-stroke: rgba(220, 130, 170, 0.2);
+  --blob-a: rgba(255, 170, 205, 0.4);
+  --blob-b: rgba(210, 170, 255, 0.34);
+  --ok: #1aa06a; --ok-soft: rgba(26, 160, 106, 0.14);
+  --warn: #c9820a; --warn-soft: rgba(201, 130, 10, 0.14);
+  --info: #c77dff; --info-soft: rgba(199, 125, 255, 0.16);
+  --danger: #d6336c; --danger-soft: rgba(214, 51, 108, 0.14);
+  --muted: #9c6b80; --code-surface: rgba(90, 42, 64, 0.06); --code-ink: #5a2a40;
+}
+
+/* ── SUNSET / DUSK ────────────────────────────────────────────────────────── */
+:root[data-theme="sunset"] {
+  --bg-base:
+    radial-gradient(120% 80% at 50% 100%, #ff8a5c 0%, transparent 45%),
+    radial-gradient(120% 90% at 80% 10%, #b5306b 0%, transparent 50%),
+    linear-gradient(180deg, #2a1245 0%, #3a1640 55%, #160a26 100%);
+  --glass-fill: rgba(80, 30, 70, 0.3);
+  --glass-fill-strong: rgba(100, 38, 82, 0.44);
+  --glass-stroke: rgba(255, 160, 120, 0.26);
+  --glass-blur: 20px;
+  --gloss-top: rgba(255, 200, 160, 0.16);
+  --accent: #ff8a5c;
+  --accent-2: #ff5c9d;
+  --accent-soft: rgba(255, 138, 92, 0.18);
+  --text-primary: #ffeede;
+  --text-secondary: #e0b3a8;
+  --shadow-soft: 0 10px 30px -8px rgba(255, 90, 120, 0.3);
+  --bubble-user: linear-gradient(160deg, rgba(255, 138, 92, 0.95), rgba(255, 92, 157, 0.9));
+  --bubble-user-text: #2a0f1a;
+  --bubble-ai: rgba(255, 255, 255, 0.06);
+  --bubble-ai-stroke: rgba(255, 160, 120, 0.2);
+  --blob-a: rgba(255, 138, 92, 0.3);
+  --blob-b: rgba(181, 48, 107, 0.3);
+  --ok: #46d39a; --ok-soft: rgba(70, 211, 154, 0.18);
+  --warn: #ffc14d; --warn-soft: rgba(255, 193, 77, 0.18);
+  --info: #ff9ec4; --info-soft: rgba(255, 158, 196, 0.18);
+  --danger: #ff5d6c; --danger-soft: rgba(255, 93, 108, 0.18);
+  --muted: #e0b3a8; --code-surface: rgba(30, 10, 25, 0.5); --code-ink: #ffeede;
+}
+
+/* ── NORD ─────────────────────────────────────────────────────────────────── */
+:root[data-theme="nord"] {
+  --bg-base: linear-gradient(160deg, #2e3440 0%, #2b303b 60%, #272b34 100%);
+  --glass-fill: rgba(76, 86, 106, 0.28);
+  --glass-fill-strong: rgba(67, 76, 94, 0.5);
+  --glass-stroke: rgba(136, 192, 208, 0.22);
+  --glass-blur: 14px;
+  --gloss-top: rgba(216, 222, 233, 0.1);
+  --accent: #88c0d0;
+  --accent-2: #81a1c1;
+  --accent-soft: rgba(136, 192, 208, 0.16);
+  --text-primary: #eceff4;
+  --text-secondary: #abb6c8;
+  --shadow-soft: 0 8px 24px -10px rgba(0, 0, 0, 0.5);
+  --bubble-user: linear-gradient(160deg, rgba(136, 192, 208, 0.95), rgba(129, 161, 193, 0.92));
+  --bubble-user-text: #2e3440;
+  --bubble-ai: rgba(236, 239, 244, 0.06);
+  --bubble-ai-stroke: rgba(136, 192, 208, 0.18);
+  --blob-a: rgba(136, 192, 208, 0.12);
+  --blob-b: rgba(94, 129, 172, 0.14);
+  --ok: #a3be8c; --ok-soft: rgba(163, 190, 140, 0.18);
+  --warn: #ebcb8b; --warn-soft: rgba(235, 203, 139, 0.18);
+  --info: #88c0d0; --info-soft: rgba(136, 192, 208, 0.18);
+  --danger: #bf616a; --danger-soft: rgba(191, 97, 106, 0.2);
+  --muted: #abb6c8; --code-surface: rgba(46, 52, 64, 0.6); --code-ink: #eceff4;
+}
+
+/* ── DRACULA ──────────────────────────────────────────────────────────────── */
+:root[data-theme="dracula"] {
+  --bg-base: linear-gradient(160deg, #282a36 0%, #21222c 60%, #1b1c25 100%);
+  --glass-fill: rgba(68, 71, 90, 0.3);
+  --glass-fill-strong: rgba(68, 71, 90, 0.5);
+  --glass-stroke: rgba(189, 147, 249, 0.24);
+  --glass-blur: 14px;
+  --gloss-top: rgba(248, 248, 242, 0.08);
+  --accent: #bd93f9;
+  --accent-2: #ff79c6;
+  --accent-soft: rgba(189, 147, 249, 0.16);
+  --text-primary: #f8f8f2;
+  --text-secondary: #b9bcd0;
+  --shadow-soft: 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  --bubble-user: linear-gradient(160deg, rgba(189, 147, 249, 0.95), rgba(255, 121, 198, 0.9));
+  --bubble-user-text: #21222c;
+  --bubble-ai: rgba(248, 248, 242, 0.06);
+  --bubble-ai-stroke: rgba(189, 147, 249, 0.18);
+  --blob-a: rgba(189, 147, 249, 0.14);
+  --blob-b: rgba(255, 121, 198, 0.14);
+  --ok: #50fa7b; --ok-soft: rgba(80, 250, 123, 0.16);
+  --warn: #f1fa8c; --warn-soft: rgba(241, 250, 140, 0.16);
+  --info: #8be9fd; --info-soft: rgba(139, 233, 253, 0.16);
+  --danger: #ff5555; --danger-soft: rgba(255, 85, 85, 0.18);
+  --muted: #b9bcd0; --code-surface: rgba(33, 34, 44, 0.6); --code-ink: #f8f8f2;
+}
+
+/* ── GRUVBOX ──────────────────────────────────────────────────────────────── */
+:root[data-theme="gruvbox"] {
+  --bg-base: linear-gradient(160deg, #282828 0%, #1f1f1f 60%, #1b1b1b 100%);
+  --glass-fill: rgba(60, 56, 54, 0.34);
+  --glass-fill-strong: rgba(80, 73, 69, 0.5);
+  --glass-stroke: rgba(250, 189, 47, 0.2);
+  --glass-blur: 12px;
+  --gloss-top: rgba(235, 219, 178, 0.08);
+  --accent: #fabd2f;
+  --accent-2: #fe8019;
+  --accent-soft: rgba(250, 189, 47, 0.16);
+  --text-primary: #ebdbb2;
+  --text-secondary: #bdae93;
+  --shadow-soft: 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  --bubble-user: linear-gradient(160deg, rgba(250, 189, 47, 0.95), rgba(254, 128, 25, 0.92));
+  --bubble-user-text: #1d2021;
+  --bubble-ai: rgba(235, 219, 178, 0.06);
+  --bubble-ai-stroke: rgba(250, 189, 47, 0.18);
+  --blob-a: rgba(250, 189, 47, 0.12);
+  --blob-b: rgba(254, 128, 25, 0.12);
+  --ok: #b8bb26; --ok-soft: rgba(184, 187, 38, 0.18);
+  --warn: #fabd2f; --warn-soft: rgba(250, 189, 47, 0.18);
+  --info: #83a598; --info-soft: rgba(131, 165, 152, 0.18);
+  --danger: #fb4934; --danger-soft: rgba(251, 73, 52, 0.2);
+  --muted: #bdae93; --code-surface: rgba(29, 32, 33, 0.6); --code-ink: #ebdbb2;
+}
+
+/* ── SOLARIZED (dark) ─────────────────────────────────────────────────────── */
+:root[data-theme="solarized"] {
+  --bg-base: linear-gradient(160deg, #002b36 0%, #00252e 60%, #001f27 100%);
+  --glass-fill: rgba(7, 54, 66, 0.34);
+  --glass-fill-strong: rgba(7, 54, 66, 0.55);
+  --glass-stroke: rgba(38, 139, 210, 0.22);
+  --glass-blur: 14px;
+  --gloss-top: rgba(147, 161, 161, 0.08);
+  --accent: #268bd2;
+  --accent-2: #2aa198;
+  --accent-soft: rgba(38, 139, 210, 0.16);
+  --text-primary: #eee8d5;
+  --text-secondary: #93a1a1;
+  --shadow-soft: 0 8px 24px -10px rgba(0, 0, 0, 0.5);
+  --bubble-user: linear-gradient(160deg, rgba(38, 139, 210, 0.95), rgba(42, 161, 152, 0.92));
+  --bubble-user-text: #002b36;
+  --bubble-ai: rgba(238, 232, 213, 0.05);
+  --bubble-ai-stroke: rgba(38, 139, 210, 0.18);
+  --blob-a: rgba(38, 139, 210, 0.14);
+  --blob-b: rgba(42, 161, 152, 0.14);
+  --ok: #859900; --ok-soft: rgba(133, 153, 0, 0.2);
+  --warn: #b58900; --warn-soft: rgba(181, 137, 0, 0.2);
+  --info: #268bd2; --info-soft: rgba(38, 139, 210, 0.18);
+  --danger: #dc322f; --danger-soft: rgba(220, 50, 47, 0.2);
+  --muted: #93a1a1; --code-surface: rgba(0, 43, 54, 0.6); --code-ink: #eee8d5;
+}
+
 /* Expose a few semantic tokens to Tailwind utilities (bg-accent, text-ink, ...). */
 @theme inline {
   --color-accent: var(--accent);
@@ -332,8 +559,8 @@ body::before {
     radial-gradient(40% 40% at 30% 30%, var(--blob-a), transparent 60%),
     radial-gradient(45% 45% at 70% 65%, var(--blob-b), transparent 60%);
   filter: blur(48px);
-  animation: gild-drift 26s ease-in-out infinite alternate;
-  will-change: transform;
+  /* Intentionally static: animating this layer made the glass chrome's backdrop-filter
+     re-composite every frame, which flickers in Chromium. Motion now lives in BackgroundFX. */
 }
 
 @keyframes gild-drift {
@@ -392,6 +619,20 @@ body::before {
   border-radius: 8px;
 }
 
+/* Smooth micro-interactions everywhere (colors/shadow/opacity only — transforms are owned by
+   Motion, so we never tween them in CSS and fight the spring). */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease;
+}
+
 /* ── Glass primitives ─────────────────────────────────────────────────────
    .glass = real backdrop blur (BUDGETED: chrome only — sidebar/topbar/modals).
    Scrolling list items must NOT use .glass; they use --glass-fill colors only.
@@ -408,7 +649,7 @@ body::before {
     inset 0 1px 0 0 var(--gloss-top);
   border-radius: var(--radius-glass);
   isolation: isolate;
-  contain: layout paint style;
+  contain: layout style;
 }
 
 .glass-strong {
@@ -450,6 +691,14 @@ body::before {
 /* "Reduce transparency" customization: drop backdrop blur for a solid, high-contrast surface. */
 :root[data-reduce-transparency="on"] .glass,
 :root[data-reduce-transparency="on"] .tile {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--glass-fill-strong);
+}
+
+/* Animated-FX themes: the glass chrome becomes a STATIC frosted fill so its backdrop-filter never
+   re-composites a moving background (the Chromium flicker). Static themes keep the live blur. */
+:root[data-animated-bg="on"] .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: var(--glass-fill-strong);

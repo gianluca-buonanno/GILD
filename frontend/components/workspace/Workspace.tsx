@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 
 import { ChatPanel } from "@/components/chat/ChatPanel";
@@ -39,9 +40,7 @@ const ResearchPanel = dynamic(
   { ssr: false },
 );
 
-export function Workspace() {
-  const view = useUI((s) => s.activeView);
-
+function panelFor(view: string) {
   switch (view) {
     case "agent":
       return <AgentPanel />;
@@ -62,4 +61,22 @@ export function Workspace() {
     default:
       return <ChatPanel />;
   }
+}
+
+export function Workspace() {
+  const view = useUI((s) => s.activeView);
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={view}
+        className="h-full"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+      >
+        {panelFor(view)}
+      </motion.div>
+    </AnimatePresence>
+  );
 }

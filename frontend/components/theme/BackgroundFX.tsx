@@ -195,6 +195,154 @@ function Scanlines({ still }: { still: boolean }) {
   );
 }
 
+/** Falling green glyph rain (Matrix theme). */
+function MatrixRain({ density, speed, still }: { density: number; speed: number; still: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const font = 14;
+    const glyphs = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾅﾆﾇ0123456789".split("");
+    let w = 0;
+    let h = 0;
+    let raf = 0;
+    let drops: number[] = [];
+    let active: boolean[] = [];
+
+    const resize = () => {
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cols = Math.floor(w / font);
+      drops = Array.from({ length: cols }, () => Math.random() * -h);
+      active = Array.from({ length: cols }, () => Math.random() < 0.35 + density * 0.6);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const spd = 0.3 + speed * 1.3;
+    const draw = () => {
+      ctx.fillStyle = "rgba(0,5,2,0.12)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = `${font}px "Cascadia Code", Consolas, monospace`;
+      for (let i = 0; i < drops.length; i++) {
+        if (!active[i]) continue;
+        const ch = glyphs[(Math.random() * glyphs.length) | 0];
+        const x = i * font;
+        const y = drops[i];
+        ctx.fillStyle = "#22ff66";
+        ctx.fillText(ch, x, y);
+        ctx.fillStyle = "rgba(190,255,210,0.95)";
+        ctx.fillText(ch, x, y - font);
+        if (!still) {
+          drops[i] += font * spd * 0.6 + Math.random() * 3;
+          if (drops[i] > h && Math.random() > 0.975) drops[i] = Math.random() * -40;
+        }
+      }
+    };
+
+    if (still) {
+      draw();
+      return () => window.removeEventListener("resize", resize);
+    }
+    const loop = () => {
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+    };
+  }, [density, speed, still]);
+
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+}
+
+/** Drifting cherry-blossom petals (Sakura theme). */
+function Petals({ density, speed, still }: { density: number; speed: number; still: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = 0;
+    let h = 0;
+    let raf = 0;
+    type P = { x: number; y: number; s: number; a: number; va: number; vy: number; vx: number };
+    let petals: P[] = [];
+
+    const mk = (): P => ({
+      x: Math.random() * w,
+      y: Math.random() * -h,
+      s: 6 + Math.random() * 8,
+      a: Math.random() * Math.PI * 2,
+      va: (Math.random() - 0.5) * 0.05,
+      vy: 0.5 + Math.random() * 1.1,
+      vx: (Math.random() - 0.5) * 0.7,
+    });
+    const resize = () => {
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      petals = Array.from({ length: Math.floor((w / 32) * (0.4 + density)) }, mk);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const spd = 0.4 + speed;
+    const draw = () => {
+      ctx.clearRect(0, 0, w, h);
+      for (const p of petals) {
+        if (!still) {
+          p.y += p.vy * spd;
+          p.x += p.vx * spd + Math.sin(p.y * 0.012) * 0.6;
+          p.a += p.va;
+          if (p.y > h + 20) {
+            p.y = -20;
+            p.x = Math.random() * w;
+          }
+          if (p.x > w + 20) p.x = -20;
+          if (p.x < -20) p.x = w + 20;
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.a);
+        ctx.fillStyle = "rgba(255,158,196,0.82)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.s, p.s * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    if (still) {
+      draw();
+      return () => window.removeEventListener("resize", resize);
+    }
+    const loop = () => {
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+    };
+  }, [density, speed, still]);
+
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+}
+
 /** Per-theme animated background. Sits behind all content; honors intensity + reduced-motion. */
 export function BackgroundFX() {
   const themeId = useTheme((s) => s.themeId);
@@ -227,6 +375,8 @@ export function BackgroundFX() {
       {fx.kind === "synthwave" && <SynthGrid speed={speed} still={reduce} />}
       {fx.kind === "ocean" && <OceanWaves density={density} speed={speed} still={reduce} />}
       {fx.kind === "scanlines" && <Scanlines still={reduce} />}
+      {fx.kind === "matrix" && <MatrixRain density={density} speed={speed} still={reduce} />}
+      {fx.kind === "petals" && <Petals density={density} speed={speed} still={reduce} />}
     </div>
   );
 }

@@ -80,12 +80,55 @@ export function ThemeStudio() {
   const customs = useTheme((s) => s.customs);
   const patch = useTheme((s) => s.patch);
   const resetCustom = useTheme((s) => s.resetCustom);
+  const forks = useTheme((s) => s.forks);
+  const saveFork = useTheme((s) => s.saveFork);
+  const deleteFork = useTheme((s) => s.deleteFork);
   const ref = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [presetName, setPresetName] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const theme = THEME_MAP[themeId];
   const c: Customization = customs[themeId] ?? {};
   const set = (p: Customization) => patch(themeId, p);
   const hasFx = !!theme && theme.fx.kind !== "none" && theme.fx.kind !== "blobs";
+
+  const snapshot = () => JSON.stringify({ theme: themeId, custom: customs[themeId] ?? {} }, null, 2);
+  const copyPreset = () => {
+    navigator.clipboard?.writeText(snapshot()).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  const downloadPreset = () => {
+    const blob = new Blob([snapshot()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gild-theme-${themeId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const importFile = async (f: File) => {
+    try {
+      const obj = JSON.parse(await f.text());
+      const base = obj.theme && THEME_MAP[obj.theme] ? obj.theme : themeId;
+      setTheme(base);
+      if (obj.custom) patch(base, obj.custom);
+    } catch {
+      /* ignore malformed file */
+    }
+  };
+  const savePreset = () => {
+    const name = presetName.trim();
+    if (!name) return;
+    saveFork({ id: `custom:${Date.now().toString(36)}`, name, from: themeId, custom: customs[themeId] ?? {} });
+    setPresetName("");
+  };
+  const applyFork = (f: { from: string; custom: Customization }) => {
+    setTheme(f.from);
+    patch(f.from, f.custom);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -208,9 +251,76 @@ export function ThemeStudio() {
                   <Check checked={!!c.reduceMotion} onChange={(b) => set({ reduceMotion: b })} />
                 </Row>
               </div>
-              <p className="mt-2 px-1 text-[10px] text-ink-soft/60">
-                Tweaks save per-theme. Export / import presets coming next.
-              </p>
+              <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
+                Presets
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && savePreset()}
+                  placeholder="Save current look as…"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
+                  style={{ background: "var(--glass-fill-strong)" }}
+                />
+                <button
+                  onClick={savePreset}
+                  className="rounded-lg border border-[var(--glass-stroke)] px-2.5 py-1.5 text-[12px] text-ink"
+                  style={{ background: "var(--glass-fill-strong)" }}
+                >
+                  Save
+                </button>
+              </div>
+
+              {forks.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {forks.map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-center gap-2 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5"
+                      style={{ background: "var(--glass-fill-strong)" }}
+                    >
+                      <span className="h-5 w-5 shrink-0 rounded-md" style={{ background: THEME_MAP[f.from]?.swatch }} />
+                      <button onClick={() => applyFork(f)} className="min-w-0 flex-1 truncate text-left text-[12px] text-ink">
+                        {f.name}
+                      </button>
+                      <button
+                        onClick={() => deleteFork(f.id)}
+                        aria-label="Delete preset"
+                        className="rounded-full px-1.5 text-[12px] text-ink-soft hover:text-ink"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-2 flex items-center gap-2">
+                {[
+                  { label: copied ? "Copied!" : "Copy", on: copyPreset },
+                  { label: "Download", on: downloadPreset },
+                  { label: "Import", on: () => fileRef.current?.click() },
+                ].map((b) => (
+                  <button
+                    key={b.label}
+                    onClick={b.on}
+                    className="flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink"
+                    style={{ background: "var(--glass-fill-strong)" }}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json"
+                  className="hidden"
+                  onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])}
+                />
+              </div>
+
+              <p className="mt-2 px-1 text-[10px] text-ink-soft/60">Themes &amp; presets save locally, per-theme.</p>
             </div>
           </motion.div>
         )}

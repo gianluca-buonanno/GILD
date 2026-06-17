@@ -28,6 +28,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: mods = [] } = useQuery({
     queryKey: ["modules"],
     queryFn: () => getJSON<NavModule[]>("/api/kernel/modules"),
+    retry: 5,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+    refetchOnReconnect: true,
+    // Keep polling until the nav is populated, so a transient backend blip self-heals.
+    refetchInterval: (q) => (q.state.data && q.state.data.length > 0 ? false : 4000),
   });
   const activeView = useUI((s) => s.activeView);
   const setActiveView = useUI((s) => s.setActiveView);
@@ -45,17 +50,23 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex flex-col gap-1">
+        {mods.length === 0 && (
+          <div className="px-3 py-2 text-[12px] text-ink-soft">Connecting to GILD…</div>
+        )}
         {mods.map((m) => {
           const Icon = iconFor(m.icon);
           const isActive = activeView === m.id;
           return (
-            <button
+            <motion.button
               key={m.id}
               onClick={() => {
                 setActiveView(m.id);
                 onNavigate?.();
               }}
-              className="relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink"
+              whileHover={{ x: 2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={SNAPPY}
+              className="relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink hover:bg-[var(--glass-fill-strong)]"
             >
               {isActive && (
                 <motion.span
@@ -69,7 +80,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <Icon />
               </span>
               <span className="relative z-10">{m.title}</span>
-            </button>
+            </motion.button>
           );
         })}
       </nav>
