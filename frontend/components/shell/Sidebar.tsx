@@ -19,10 +19,7 @@ type NavModule = {
 };
 
 // Roadmap preview — purely visual; live items come from the module registry.
-const COMING_SOON = [
-  { id: "calendar", title: "Calendar" },
-  { id: "email", title: "Email" },
-];
+const COMING_SOON = [{ id: "calendar", title: "Calendar" }];
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: mods = [] } = useQuery({

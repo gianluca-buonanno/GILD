@@ -39,6 +39,10 @@ const ResearchPanel = dynamic(
   () => import("@/components/research/ResearchPanel").then((m) => ({ default: m.ResearchPanel })),
   { ssr: false },
 );
+const LibraryPanel = dynamic(
+  () => import("@/components/library/LibraryPanel").then((m) => ({ default: m.LibraryPanel })),
+  { ssr: false },
+);
 
 function panelFor(view: string) {
   switch (view) {
@@ -58,6 +62,8 @@ function panelFor(view: string) {
       return <TasksPanel />;
     case "research":
       return <ResearchPanel />;
+    case "library":
+      return <LibraryPanel />;
     default:
       return <ChatPanel />;
   }

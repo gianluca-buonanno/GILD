@@ -187,6 +187,13 @@ export const Email = (p: IconProps) => (
   </Svg>
 );
 
+export const Library = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 6.5C10.5 5.5 8 5 4 5v13c4 0 6.5.5 8 1.6 1.5-1.1 4-1.6 8-1.6V5c-4 0-6.5.5-8 1.5z" />
+    <path d="M12 6.5v13" />
+  </Svg>
+);
+
 const MAP: Record<string, (p: IconProps) => ReactElement> = {
   chat: ChatIcon,
   cookbook: Cookbook,
@@ -197,6 +204,7 @@ const MAP: Record<string, (p: IconProps) => ReactElement> = {
   notes: Notes,
   tasks: Tasks,
   research: Research,
+  library: Library,
   calendar: Calendar,
   email: Email,
   sparkles: Sparkles,
