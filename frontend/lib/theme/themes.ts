@@ -2,7 +2,7 @@
  *  flash-free; this file holds the metadata, preview swatch, and animated-background config. */
 
 export type ThemeBase = "light" | "dark";
-export type FxKind = "blobs" | "stars" | "synthwave" | "ocean" | "scanlines" | "matrix" | "petals" | "none";
+export type FxKind = "blobs" | "stars" | "synthwave" | "ocean" | "matrix" | "petals" | "none";
 
 export type FxDefaults = {
   kind: FxKind;
@@ -57,15 +57,6 @@ export const THEMES: ThemeDef[] = [
     swatch: "linear-gradient(160deg,#2b1055,#7b2ff7,#ff2e97)",
     accent: "#ff45c7",
     fx: { kind: "synthwave", intensity: 0.85, density: 0.5, speed: 0.5 },
-  },
-  {
-    id: "terminal",
-    name: "Terminal",
-    group: "Flagship",
-    base: "dark",
-    swatch: "linear-gradient(160deg,#020b02,#0b2a0b,#16ff7a)",
-    accent: "#34ff7a",
-    fx: { kind: "scanlines", intensity: 0.6, density: 0.5, speed: 0.5 },
   },
   {
     id: "ocean",

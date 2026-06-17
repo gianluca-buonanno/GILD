@@ -72,17 +72,19 @@ function panelFor(view: string) {
 export function Workspace() {
   const view = useUI((s) => s.activeView);
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={view}
-        className="h-full"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
-      >
-        {panelFor(view)}
-      </motion.div>
-    </AnimatePresence>
+    <div className="relative h-full">
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={view}
+          className="absolute inset-0"
+          initial={{ opacity: 0, y: 12, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -10, scale: 0.99 }}
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {panelFor(view)}
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }

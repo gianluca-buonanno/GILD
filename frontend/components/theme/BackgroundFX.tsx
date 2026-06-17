@@ -173,28 +173,6 @@ function OceanWaves({ density, speed, still }: { density: number; speed: number;
   );
 }
 
-/** CRT scanlines + vignette + faint flicker (Terminal theme). */
-function Scanlines({ still }: { still: boolean }) {
-  return (
-    <>
-      <div
-        className="absolute inset-0"
-        style={{ background: "repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,0.16) 2px 3px)" }}
-      />
-      <div
-        className="absolute inset-0"
-        style={{ background: "radial-gradient(120% 120% at 50% 50%, transparent 58%, rgba(0,0,0,0.4))" }}
-      />
-      {!still && (
-        <div
-          className="absolute inset-0"
-          style={{ background: "rgba(52,255,122,0.035)", animation: "gild-flicker 4s steps(40) infinite" }}
-        />
-      )}
-    </>
-  );
-}
-
 /** Falling green glyph rain (Matrix theme). */
 function MatrixRain({ density, speed, still }: { density: number; speed: number; still: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -374,7 +352,6 @@ export function BackgroundFX() {
       {fx.kind === "stars" && <Starfield density={density} speed={speed} still={reduce} />}
       {fx.kind === "synthwave" && <SynthGrid speed={speed} still={reduce} />}
       {fx.kind === "ocean" && <OceanWaves density={density} speed={speed} still={reduce} />}
-      {fx.kind === "scanlines" && <Scanlines still={reduce} />}
       {fx.kind === "matrix" && <MatrixRain density={density} speed={speed} still={reduce} />}
       {fx.kind === "petals" && <Petals density={density} speed={speed} still={reduce} />}
     </div>

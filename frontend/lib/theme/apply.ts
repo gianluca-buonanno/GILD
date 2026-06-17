@@ -1,6 +1,6 @@
 import type { Customization } from "@/store/theme";
 
-import { THEME_MAP } from "./themes";
+import { DEFAULT_THEME, THEME_MAP } from "./themes";
 
 /** Build an rgba() from a #hex (3 or 6 digit) at the given alpha. */
 export function softFromColor(c: string, alpha = 0.16): string {
@@ -17,9 +17,10 @@ export function softFromColor(c: string, alpha = 0.16): string {
 export function applyTheme(themeId: string, custom: Customization = {}): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const theme = THEME_MAP[themeId];
+  const resolvedId = THEME_MAP[themeId] ? themeId : DEFAULT_THEME; // removed/unknown → default
+  const theme = THEME_MAP[resolvedId];
 
-  root.setAttribute("data-theme", themeId);
+  root.setAttribute("data-theme", resolvedId);
   if (theme) root.style.colorScheme = theme.base;
 
   const set = (k: string, v?: string | null) =>
@@ -41,7 +42,7 @@ export function applyTheme(themeId: string, custom: Customization = {}): void {
 
   // When a moving background is active, the chrome drops its live blur (see globals.css) so the
   // backdrop-filter never re-composites the animation — which is what caused the flicker.
-  const animatedKinds = ["stars", "synthwave", "scanlines", "ocean", "matrix", "petals"];
+  const animatedKinds = ["stars", "synthwave", "ocean", "matrix", "petals"];
   const animated = !!theme && intensity > 0 && animatedKinds.includes(theme.fx.kind);
   root.dataset.animatedBg = animated ? "on" : "off";
 }

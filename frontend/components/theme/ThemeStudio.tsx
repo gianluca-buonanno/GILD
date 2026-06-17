@@ -87,6 +87,7 @@ export function ThemeStudio() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [presetName, setPresetName] = useState("");
   const [copied, setCopied] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
 
   const theme = THEME_MAP[themeId];
   const c: Customization = customs[themeId] ?? {};
@@ -213,14 +214,9 @@ export function ThemeStudio() {
                 className="rounded-xl border border-[var(--glass-stroke)] px-3 py-1"
                 style={{ background: "var(--glass-fill-strong)" }}
               >
+                {/* Uniform core controls — identical for every theme. */}
                 <Row label="Accent">
                   <Color value={c.accent ?? readVar("--accent")} onChange={(v) => set({ accent: v })} />
-                </Row>
-                <Row label="Accent 2">
-                  <Color value={c.accent2 ?? readVar("--accent-2")} onChange={(v) => set({ accent2: v })} />
-                </Row>
-                <Row label="Text">
-                  <Color value={c.ink ?? readVar("--text-primary")} onChange={(v) => set({ ink: v })} />
                 </Row>
                 <Row label="Glass blur">
                   <Slider
@@ -231,25 +227,43 @@ export function ThemeStudio() {
                     onChange={(v) => set({ blur: v })}
                   />
                 </Row>
-                {hasFx && (
-                  <>
-                    <Row label="Motion">
-                      <Slider value={c.motion ?? theme!.fx.intensity} onChange={(v) => set({ motion: v })} />
-                    </Row>
-                    <Row label="Density">
-                      <Slider value={c.density ?? theme!.fx.density} onChange={(v) => set({ density: v })} />
-                    </Row>
-                    <Row label="Speed">
-                      <Slider value={c.speed ?? theme!.fx.speed} onChange={(v) => set({ speed: v })} />
-                    </Row>
-                  </>
-                )}
                 <Row label="Reduce transparency">
                   <Check checked={!!c.reduceTransparency} onChange={(b) => set({ reduceTransparency: b })} />
                 </Row>
                 <Row label="Reduce motion">
                   <Check checked={!!c.reduceMotion} onChange={(b) => set({ reduceMotion: b })} />
                 </Row>
+
+                <button
+                  onClick={() => setAdvanced((a) => !a)}
+                  className="mt-1 flex w-full items-center gap-1 py-1 text-[11px] text-ink-soft hover:text-ink"
+                >
+                  <span className="inline-block w-3 text-center">{advanced ? "▾" : "▸"}</span>
+                  Advanced
+                </button>
+                {advanced && (
+                  <div className="border-t border-[var(--glass-stroke)] pt-1">
+                    <Row label="Accent 2">
+                      <Color value={c.accent2 ?? readVar("--accent-2")} onChange={(v) => set({ accent2: v })} />
+                    </Row>
+                    <Row label="Text">
+                      <Color value={c.ink ?? readVar("--text-primary")} onChange={(v) => set({ ink: v })} />
+                    </Row>
+                    {hasFx && (
+                      <>
+                        <Row label="Motion">
+                          <Slider value={c.motion ?? theme!.fx.intensity} onChange={(v) => set({ motion: v })} />
+                        </Row>
+                        <Row label="Density">
+                          <Slider value={c.density ?? theme!.fx.density} onChange={(v) => set({ density: v })} />
+                        </Row>
+                        <Row label="Speed">
+                          <Slider value={c.speed ?? theme!.fx.speed} onChange={(v) => set({ speed: v })} />
+                        </Row>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
                 Presets

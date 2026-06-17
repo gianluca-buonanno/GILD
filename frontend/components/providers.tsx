@@ -5,15 +5,21 @@ import { useEffect, useState } from "react";
 
 import { applyPerfMode } from "@/lib/perf";
 import { applyTheme } from "@/lib/theme/apply";
+import { DEFAULT_THEME, THEME_MAP } from "@/lib/theme/themes";
 import { useTheme } from "@/store/theme";
 
 /** Applies the selected theme (+ user overrides) to <html> whenever it changes. */
 function ThemeApplier() {
   const themeId = useTheme((s) => s.themeId);
+  const setTheme = useTheme((s) => s.setTheme);
   const custom = useTheme((s) => s.customs[s.themeId]);
   useEffect(() => {
+    if (!THEME_MAP[themeId]) {
+      setTheme(DEFAULT_THEME); // a removed/renamed theme was persisted — migrate to default
+      return;
+    }
     applyTheme(themeId, custom);
-  }, [themeId, custom]);
+  }, [themeId, custom, setTheme]);
   return null;
 }
 
