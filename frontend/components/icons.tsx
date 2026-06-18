@@ -89,7 +89,8 @@ export const Lock = (p: IconProps) => (
 export const LockOpen = (p: IconProps) => (
   <Svg {...p}>
     <rect x="5" y="11" width="14" height="9" rx="2" />
-    <path d="M8 11V8a4 4 0 0 1 7.5-1.5" />
+    {/* Symmetric U-shackle (legs at x=8 and x=16, centered on x=12), lifted off the body to read "open". */}
+    <path d="M8 8V5a4 4 0 0 1 8 0v3" />
   </Svg>
 );
 
@@ -105,7 +106,8 @@ export const Palette = (p: IconProps) => (
 
 export const Shield = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M12 3l7 3v5c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V6z" />
+    {/* Bounds x[4,20] y[3,21], centered on (12,12) to match the Globe's footprint exactly. */}
+    <path d="M12 3l8 3v5c0 5.2-3.3 8.4-8 10-4.7-1.6-8-4.8-8-10V6z" />
     <path d="M9.2 12.2l1.9 1.9 3.7-4" />
   </Svg>
 );

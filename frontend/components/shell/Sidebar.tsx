@@ -5,9 +5,13 @@ import { motion } from "motion/react";
 
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Sparkles, iconFor } from "@/components/icons";
+import { ThemeStudio } from "@/components/theme/ThemeStudio";
 import { getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 import { useUI } from "@/store/ui";
+
+import { CapabilityBadge } from "./CapabilityBadge";
+import { NetworkToggle } from "./NetworkToggle";
 
 type NavModule = {
   id: string;
@@ -100,6 +104,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </div>
 
+      {/* Footer controls — relocated here from the old top bar. */}
+      <div className="mt-auto flex flex-col gap-2 border-t border-[var(--glass-stroke)] pt-3">
+        <div className="w-fit">
+          <NetworkToggle />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <CapabilityBadge />
+          <ThemeStudio />
+        </div>
+      </div>
     </GlassPanel>
   );
 }

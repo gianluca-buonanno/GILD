@@ -1,12 +1,17 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useAnimationControls } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Globe, Lock, LockOpen, Shield } from "@/components/icons";
+import { Globe, Shield } from "@/components/icons";
 import { API_BASE, getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
+
+// Fixed status colors — intentionally hard-coded so they never shift with the active theme.
+const LOCAL_GREEN = "#22c55e";
+const NETWORK_BLUE = "#3b82f6";
+const LOCK_PURPLE = "#8b5cf6";
 
 type NetState = { offline: boolean; locked: boolean };
 
@@ -56,7 +61,22 @@ function useHold(onComplete: () => void, ms = 3000) {
 
 function LockButton({ locked, onToggleLock }: { locked: boolean; onToggleLock: () => void }) {
   const { progress, holding, begin, cancel } = useHold(onToggleLock, 3000);
-  const C = 2 * Math.PI * 11;
+  const C = 2 * Math.PI * 12.5;
+  const jiggle = useAnimationControls();
+  const prevLocked = useRef(locked);
+
+  // A subtle "snap shut" wobble when it locks. The shackle swing-open on unlock is declarative
+  // (on the shackle path itself), so we only fire the one-shot wobble here.
+  useEffect(() => {
+    if (locked === prevLocked.current) return;
+    prevLocked.current = locked;
+    if (locked) {
+      jiggle.start({ rotate: [0, -9, 7, -4, 0], transition: { duration: 0.42, ease: "easeInOut" } });
+    } else {
+      jiggle.set({ rotate: 0 });
+    }
+  }, [locked, jiggle]);
+
   return (
     <button
       type="button"
@@ -68,15 +88,16 @@ function LockButton({ locked, onToggleLock }: { locked: boolean; onToggleLock: (
       onContextMenu={(e) => e.preventDefault()}
       className="relative grid h-8 w-8 touch-none select-none place-items-center rounded-full"
     >
-      <svg className="absolute inset-0" width="32" height="32" viewBox="0 0 32 32">
-        <circle cx="16" cy="16" r="11" fill="none" stroke="var(--glass-stroke)" strokeWidth="2" />
+      <svg className="absolute inset-0" width="32" height="32" viewBox="0 0 32 32" fill="none">
+        {/* base ring */}
+        <circle cx="16" cy="16" r="12.5" stroke={LOCK_PURPLE} strokeOpacity={0.5} strokeWidth="2" />
+        {/* hold-to-confirm progress */}
         {(holding || progress > 0) && (
           <circle
             cx="16"
             cy="16"
-            r="11"
-            fill="none"
-            stroke="var(--accent)"
+            r="12.5"
+            stroke={LOCK_PURPLE}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeDasharray={C}
@@ -84,15 +105,38 @@ function LockButton({ locked, onToggleLock }: { locked: boolean; onToggleLock: (
             transform="rotate(-90 16 16)"
           />
         )}
+        {/* solid padlock, centered on (16,16) with even spacing inside the larger ring.
+            The right leg stays planted in the body; only the left leg lifts out on unlock, so
+            the shackle never tilts or clips through the body. */}
+        <motion.g animate={jiggle}>
+          {/* left-leg extension — fills the shackle into the body when locked, retracts up when unlocked */}
+          <motion.rect
+            x="12.4"
+            y="13.8"
+            width="2.2"
+            height="2.9"
+            fill={LOCK_PURPLE}
+            initial={false}
+            animate={{ scaleY: locked ? 1 : 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 20 }}
+            style={{ originX: 0.5, originY: 0 }}
+          />
+          {/* body */}
+          <rect x="11.5" y="16.5" width="9" height="6" rx="1.6" fill={LOCK_PURPLE} />
+          {/* keyhole */}
+          <circle cx="16" cy="19" r="1" fill="#241a4d" />
+          <rect x="15.45" y="19" width="1.1" height="2" rx="0.4" fill="#241a4d" />
+          {/* shackle: right leg into the body, over the top, short left leg (lifted when open) */}
+          <path
+            d="M18.5 16.5V12A2.5 2.5 0 0 0 13.5 12V14"
+            fill="none"
+            stroke={LOCK_PURPLE}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </motion.g>
       </svg>
-      <motion.span
-        animate={{ scale: holding ? 1.15 : 1 }}
-        transition={SNAPPY}
-        style={{ color: locked ? "var(--accent)" : "var(--text-secondary)" }}
-        className="grid place-items-center"
-      >
-        {locked ? <Lock size={15} /> : <LockOpen size={15} />}
-      </motion.span>
     </button>
   );
 }
@@ -159,11 +203,14 @@ export function NetworkToggle() {
   return (
     <div className="relative">
       <div className="tile flex items-center gap-2 px-2.5 py-1.5">
-        <span style={{ color: offline ? "var(--ok)" : "var(--accent)" }}>
+        <span
+          className="grid h-4 w-4 place-items-center"
+          style={{ color: offline ? LOCAL_GREEN : NETWORK_BLUE }}
+        >
           {offline ? <Shield size={16} /> : <Globe size={16} />}
         </span>
-        <span className="hidden text-[12px] font-medium text-ink sm:inline">
-          {offline ? "Local only" : "Network"}
+        <span className="hidden w-[3.5rem] text-[12px] font-medium text-ink sm:inline-block">
+          {offline ? "Local" : "Network"}
         </span>
 
         {/* mode switch (ON = Network) */}
@@ -175,7 +222,7 @@ export function NetworkToggle() {
           onClick={onToggle}
           className="relative h-[22px] w-[40px] shrink-0 rounded-full transition-colors"
           style={{
-            background: offline ? "color-mix(in srgb, var(--ok) 45%, transparent)" : "var(--accent)",
+            background: offline ? LOCAL_GREEN : NETWORK_BLUE,
             opacity: locked ? 0.6 : 1,
             cursor: locked ? "not-allowed" : "pointer",
           }}

@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Palette } from "@/components/icons";
 import { SNAPPY } from "@/lib/motion";
@@ -75,6 +76,9 @@ function Check({ checked, onChange }: { checked: boolean; onChange: (b: boolean)
 
 export function ThemeStudio() {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const themeId = useTheme((s) => s.themeId);
   const setTheme = useTheme((s) => s.setTheme);
   const customs = useTheme((s) => s.customs);
@@ -83,8 +87,7 @@ export function ThemeStudio() {
   const forks = useTheme((s) => s.forks);
   const saveFork = useTheme((s) => s.saveFork);
   const deleteFork = useTheme((s) => s.deleteFork);
-  const ref = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+
   const [presetName, setPresetName] = useState("");
   const [copied, setCopied] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -133,22 +136,17 @@ export function ThemeStudio() {
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  let fileRef: HTMLInputElement | null = null;
+
   return (
-    <div className="relative" ref={ref}>
+    <>
       <motion.button
         aria-label="Themes"
         whileHover={{ y: -1 }}
@@ -161,184 +159,194 @@ export function ThemeStudio() {
         <Palette />
       </motion.button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={SNAPPY}
-            className="glass absolute right-0 top-[calc(100%+8px)] z-30 flex max-h-[80vh] w-[344px] flex-col overflow-hidden rounded-2xl"
-          >
-            <div className="flex-1 overflow-y-auto p-3">
-              <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Theme</div>
-              <div className="grid grid-cols-2 gap-2">
-                {THEMES.map((t) => {
-                  const active = t.id === themeId;
-                  return (
-                    <motion.button
-                      key={t.id}
-                      onClick={() => setTheme(t.id)}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.97 }}
-                      transition={SNAPPY}
-                      className="relative flex items-center gap-2 rounded-xl border p-2 text-left"
-                      style={{
-                        borderColor: active ? "var(--accent)" : "var(--glass-stroke)",
-                        background: "var(--glass-fill-strong)",
-                      }}
-                    >
-                      <span
-                        className="h-8 w-8 shrink-0 rounded-lg"
-                        style={{ background: t.swatch, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.15)" }}
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[13px] font-medium text-ink">{t.name}</span>
-                        <span className="block text-[10px] text-ink-soft">{t.group}</span>
-                      </span>
-                      {active && (
-                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
-                      )}
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              <div className="mb-1 mt-4 flex items-center justify-between px-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Customize</span>
-                <button onClick={() => resetCustom(themeId)} className="text-[11px] text-ink-soft hover:text-ink">
-                  Reset
-                </button>
-              </div>
-              <div
-                className="rounded-xl border border-[var(--glass-stroke)] px-3 py-1"
-                style={{ background: "var(--glass-fill-strong)" }}
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                onClick={() => setOpen(false)}
+                className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm"
               >
-                {/* Uniform core controls — identical for every theme. */}
-                <Row label="Accent">
-                  <Color value={c.accent ?? readVar("--accent")} onChange={(v) => set({ accent: v })} />
-                </Row>
-                <Row label="Glass blur">
-                  <Slider
-                    value={c.blur ?? readPx("--glass-blur", 18)}
-                    min={0}
-                    max={30}
-                    step={1}
-                    onChange={(v) => set({ blur: v })}
-                  />
-                </Row>
-                <Row label="Reduce transparency">
-                  <Check checked={!!c.reduceTransparency} onChange={(b) => set({ reduceTransparency: b })} />
-                </Row>
-                <Row label="Reduce motion">
-                  <Check checked={!!c.reduceMotion} onChange={(b) => set({ reduceMotion: b })} />
-                </Row>
-
-                <button
-                  onClick={() => setAdvanced((a) => !a)}
-                  className="mt-1 flex w-full items-center gap-1 py-1 text-[11px] text-ink-soft hover:text-ink"
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.97, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97, y: 8 }}
+                  transition={SNAPPY}
+                  onClick={(e) => e.stopPropagation()}
+                  className="glass flex max-h-[85vh] w-[360px] flex-col overflow-hidden rounded-2xl"
                 >
-                  <span className="inline-block w-3 text-center">{advanced ? "▾" : "▸"}</span>
-                  Advanced
-                </button>
-                {advanced && (
-                  <div className="border-t border-[var(--glass-stroke)] pt-1">
-                    <Row label="Accent 2">
-                      <Color value={c.accent2 ?? readVar("--accent-2")} onChange={(v) => set({ accent2: v })} />
-                    </Row>
-                    <Row label="Text">
-                      <Color value={c.ink ?? readVar("--text-primary")} onChange={(v) => set({ ink: v })} />
-                    </Row>
-                    {hasFx && (
-                      <>
-                        <Row label="Motion">
-                          <Slider value={c.motion ?? theme!.fx.intensity} onChange={(v) => set({ motion: v })} />
-                        </Row>
-                        <Row label="Density">
-                          <Slider value={c.density ?? theme!.fx.density} onChange={(v) => set({ density: v })} />
-                        </Row>
-                        <Row label="Speed">
-                          <Slider value={c.speed ?? theme!.fx.speed} onChange={(v) => set({ speed: v })} />
-                        </Row>
-                      </>
-                    )}
+                  <div className="flex items-center justify-between border-b border-[var(--glass-stroke)] px-3 py-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
+                      Theme Studio
+                    </span>
+                    <button onClick={() => setOpen(false)} aria-label="Close" className="rounded-full px-1.5 text-ink-soft hover:text-ink">
+                      ✕
+                    </button>
                   </div>
-                )}
-              </div>
-              <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
-                Presets
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && savePreset()}
-                  placeholder="Save current look as…"
-                  className="min-w-0 flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
-                  style={{ background: "var(--glass-fill-strong)" }}
-                />
-                <button
-                  onClick={savePreset}
-                  className="rounded-lg border border-[var(--glass-stroke)] px-2.5 py-1.5 text-[12px] text-ink"
-                  style={{ background: "var(--glass-fill-strong)" }}
-                >
-                  Save
-                </button>
-              </div>
 
-              {forks.length > 0 && (
-                <div className="mt-2 space-y-1">
-                  {forks.map((f) => (
-                    <div
-                      key={f.id}
-                      className="flex items-center gap-2 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5"
-                      style={{ background: "var(--glass-fill-strong)" }}
-                    >
-                      <span className="h-5 w-5 shrink-0 rounded-md" style={{ background: THEME_MAP[f.from]?.swatch }} />
-                      <button onClick={() => applyFork(f)} className="min-w-0 flex-1 truncate text-left text-[12px] text-ink">
-                        {f.name}
-                      </button>
-                      <button
-                        onClick={() => deleteFork(f.id)}
-                        aria-label="Delete preset"
-                        className="rounded-full px-1.5 text-[12px] text-ink-soft hover:text-ink"
-                      >
-                        ✕
+                  <div className="flex-1 overflow-y-auto p-3">
+                    <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Theme</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {THEMES.map((t) => {
+                        const active = t.id === themeId;
+                        return (
+                          <motion.button
+                            key={t.id}
+                            onClick={() => setTheme(t.id)}
+                            whileHover={{ y: -2 }}
+                            whileTap={{ scale: 0.97 }}
+                            transition={SNAPPY}
+                            className="relative flex items-center gap-2 rounded-xl border p-2 text-left"
+                            style={{
+                              borderColor: active ? "var(--accent)" : "var(--glass-stroke)",
+                              background: "var(--glass-fill-strong)",
+                            }}
+                          >
+                            <span
+                              className="h-8 w-8 shrink-0 rounded-lg"
+                              style={{ background: t.swatch, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.15)" }}
+                            />
+                            <span className="min-w-0">
+                              <span className="block truncate text-[13px] font-medium text-ink">{t.name}</span>
+                              <span className="block text-[10px] text-ink-soft">{t.group}</span>
+                            </span>
+                            {active && (
+                              <span className="absolute right-2 top-2 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
+                            )}
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mb-1 mt-4 flex items-center justify-between px-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Customize</span>
+                      <button onClick={() => resetCustom(themeId)} className="text-[11px] text-ink-soft hover:text-ink">
+                        Reset
                       </button>
                     </div>
-                  ))}
-                </div>
-              )}
+                    <div className="rounded-xl border border-[var(--glass-stroke)] px-3 py-1" style={{ background: "var(--glass-fill-strong)" }}>
+                      <Row label="Accent">
+                        <Color value={c.accent ?? readVar("--accent")} onChange={(v) => set({ accent: v })} />
+                      </Row>
+                      <Row label="Glass blur">
+                        <Slider value={c.blur ?? readPx("--glass-blur", 18)} min={0} max={30} step={1} onChange={(v) => set({ blur: v })} />
+                      </Row>
+                      <Row label="Reduce transparency">
+                        <Check checked={!!c.reduceTransparency} onChange={(b) => set({ reduceTransparency: b })} />
+                      </Row>
+                      <Row label="Reduce motion">
+                        <Check checked={!!c.reduceMotion} onChange={(b) => set({ reduceMotion: b })} />
+                      </Row>
 
-              <div className="mt-2 flex items-center gap-2">
-                {[
-                  { label: copied ? "Copied!" : "Copy", on: copyPreset },
-                  { label: "Download", on: downloadPreset },
-                  { label: "Import", on: () => fileRef.current?.click() },
-                ].map((b) => (
-                  <button
-                    key={b.label}
-                    onClick={b.on}
-                    className="flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink"
-                    style={{ background: "var(--glass-fill-strong)" }}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="application/json"
-                  className="hidden"
-                  onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])}
-                />
-              </div>
+                      <button
+                        onClick={() => setAdvanced((a) => !a)}
+                        className="mt-1 flex w-full items-center gap-1 py-1 text-[11px] text-ink-soft hover:text-ink"
+                      >
+                        <span className="inline-block w-3 text-center">{advanced ? "▾" : "▸"}</span>
+                        Advanced
+                      </button>
+                      {advanced && (
+                        <div className="border-t border-[var(--glass-stroke)] pt-1">
+                          <Row label="Accent 2">
+                            <Color value={c.accent2 ?? readVar("--accent-2")} onChange={(v) => set({ accent2: v })} />
+                          </Row>
+                          <Row label="Text">
+                            <Color value={c.ink ?? readVar("--text-primary")} onChange={(v) => set({ ink: v })} />
+                          </Row>
+                          {hasFx && (
+                            <>
+                              <Row label="Motion">
+                                <Slider value={c.motion ?? theme!.fx.intensity} onChange={(v) => set({ motion: v })} />
+                              </Row>
+                              <Row label="Density">
+                                <Slider value={c.density ?? theme!.fx.density} onChange={(v) => set({ density: v })} />
+                              </Row>
+                              <Row label="Speed">
+                                <Slider value={c.speed ?? theme!.fx.speed} onChange={(v) => set({ speed: v })} />
+                              </Row>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
 
-              <p className="mt-2 px-1 text-[10px] text-ink-soft/60">Themes &amp; presets save locally, per-theme.</p>
-            </div>
-          </motion.div>
+                    <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Presets</div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={presetName}
+                        onChange={(e) => setPresetName(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && savePreset()}
+                        placeholder="Save current look as…"
+                        className="min-w-0 flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
+                        style={{ background: "var(--glass-fill-strong)" }}
+                      />
+                      <button
+                        onClick={savePreset}
+                        className="rounded-lg border border-[var(--glass-stroke)] px-2.5 py-1.5 text-[12px] text-ink"
+                        style={{ background: "var(--glass-fill-strong)" }}
+                      >
+                        Save
+                      </button>
+                    </div>
+
+                    {forks.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {forks.map((f) => (
+                          <div
+                            key={f.id}
+                            className="flex items-center gap-2 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5"
+                            style={{ background: "var(--glass-fill-strong)" }}
+                          >
+                            <span className="h-5 w-5 shrink-0 rounded-md" style={{ background: THEME_MAP[f.from]?.swatch }} />
+                            <button onClick={() => applyFork(f)} className="min-w-0 flex-1 truncate text-left text-[12px] text-ink">
+                              {f.name}
+                            </button>
+                            <button onClick={() => deleteFork(f.id)} aria-label="Delete preset" className="rounded-full px-1.5 text-[12px] text-ink-soft hover:text-ink">
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-2 flex items-center gap-2">
+                      {[
+                        { label: copied ? "Copied!" : "Copy", on: copyPreset },
+                        { label: "Download", on: downloadPreset },
+                        { label: "Import", on: () => fileRef?.click() },
+                      ].map((b) => (
+                        <button
+                          key={b.label}
+                          onClick={b.on}
+                          className="flex-1 rounded-lg border border-[var(--glass-stroke)] px-2 py-1.5 text-[12px] text-ink"
+                          style={{ background: "var(--glass-fill-strong)" }}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                      <input
+                        ref={(el) => {
+                          fileRef = el;
+                        }}
+                        type="file"
+                        accept="application/json"
+                        className="hidden"
+                        onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])}
+                      />
+                    </div>
+
+                    <p className="mt-2 px-1 text-[10px] text-ink-soft/60">Themes &amp; presets save locally, per-theme.</p>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
-    </div>
+    </>
   );
 }

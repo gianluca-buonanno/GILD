@@ -3,17 +3,17 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 
+import { GlassPanel } from "@/components/glass/GlassPanel";
+import { Menu, Sparkles } from "@/components/icons";
+import { BackgroundFX } from "@/components/theme/BackgroundFX";
 import { SMOOTH } from "@/lib/motion";
 import { useUI } from "@/store/ui";
 
-import { BackgroundFX } from "@/components/theme/BackgroundFX";
-
 import { NotificationsWatcher } from "./NotificationsWatcher";
 import { Sidebar } from "./Sidebar";
-import { Topbar } from "./Topbar";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { sidebarOpen, setSidebarOpen } = useUI();
+  const { sidebarOpen, setSidebarOpen, toggleSidebar } = useUI();
 
   // Close the mobile nav drawer on Escape.
   useEffect(() => {
@@ -62,7 +62,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <Topbar />
+        {/* Mobile-only bar — opens the nav drawer (controls live in the sidebar). */}
+        <GlassPanel className="flex items-center gap-3 px-3 py-2 md:hidden">
+          <button
+            aria-label="Open menu"
+            onClick={toggleSidebar}
+            className="grid h-9 w-9 place-items-center rounded-full border border-[var(--glass-stroke)] text-ink"
+            style={{ background: "var(--glass-fill-strong)" }}
+          >
+            <Menu />
+          </button>
+          <div className="flex items-center gap-2 font-semibold text-ink">
+            <Sparkles className="text-accent" />
+            GILD
+          </div>
+        </GlassPanel>
+
         <main className="min-h-0 flex-1">{children}</main>
       </div>
 
