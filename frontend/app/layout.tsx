@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var r=localStorage.getItem('gild-theme');if(!r)return;var s=JSON.parse(r);var id=s&&s.state&&s.state.themeId;if(!id)return;var d=document.documentElement;d.setAttribute('data-theme',id);d.style.colorScheme=['aqua','offwhite','sakura'].indexOf(id)>=0?'light':'dark';d.dataset.animatedBg=['space','synthwave','ocean','matrix','sakura'].indexOf(id)>=0?'on':'off';}catch(e){}})();",
+              "(function(){try{var r=localStorage.getItem('gild-theme');if(!r)return;var s=JSON.parse(r);var id=s&&s.state&&s.state.themeId;if(!id)return;var d=document.documentElement;d.setAttribute('data-theme',id);d.style.colorScheme=['aqua','offwhite','sakura'].indexOf(id)>=0?'light':'dark';d.dataset.animatedBg=['space','synthwave','ocean','matrix','sakura','aurora','sunset','nebula','cyber','ember'].indexOf(id)>=0?'on':'off';}catch(e){}})();",
           }}
         />
         <Providers>

@@ -1,5 +1,5 @@
 // GILD offline shell service worker (hand-rolled; no build dependency).
-const CACHE = "gild-shell-v2";
+const CACHE = "gild-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {

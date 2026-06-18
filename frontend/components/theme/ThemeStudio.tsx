@@ -87,6 +87,10 @@ export function ThemeStudio() {
   const forks = useTheme((s) => s.forks);
   const saveFork = useTheme((s) => s.saveFork);
   const deleteFork = useTheme((s) => s.deleteFork);
+  const cursorFx = useTheme((s) => s.cursorFx);
+  const setCursorFx = useTheme((s) => s.setCursorFx);
+  const clickFx = useTheme((s) => s.clickFx);
+  const setClickFx = useTheme((s) => s.setClickFx);
 
   const [presetName, setPresetName] = useState("");
   const [copied, setCopied] = useState(false);
@@ -272,6 +276,18 @@ export function ThemeStudio() {
                           )}
                         </div>
                       )}
+                    </div>
+
+                    <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
+                      Interaction <span className="font-normal normal-case text-ink-soft/50">· all themes</span>
+                    </div>
+                    <div className="rounded-xl border border-[var(--glass-stroke)] px-3 py-1" style={{ background: "var(--glass-fill-strong)" }}>
+                      <Row label="Cursor follow">
+                        <Check checked={cursorFx} onChange={setCursorFx} />
+                      </Row>
+                      <Row label="Click effects">
+                        <Check checked={clickFx} onChange={setClickFx} />
+                      </Row>
                     </div>
 
                     <div className="mb-1 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Presets</div>

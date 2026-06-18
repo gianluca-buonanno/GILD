@@ -42,7 +42,7 @@ export function applyTheme(themeId: string, custom: Customization = {}): void {
 
   // When a moving background is active, the chrome drops its live blur (see globals.css) so the
   // backdrop-filter never re-composites the animation — which is what caused the flicker.
-  const animatedKinds = ["stars", "synthwave", "ocean", "matrix", "petals"];
+  const animatedKinds = ["stars", "synthwave", "ocean", "matrix", "petals", "shader"];
   const animated = !!theme && intensity > 0 && animatedKinds.includes(theme.fx.kind);
   root.dataset.animatedBg = animated ? "on" : "off";
 }

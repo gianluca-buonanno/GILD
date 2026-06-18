@@ -109,32 +109,33 @@ function LockButton({ locked, onToggleLock }: { locked: boolean; onToggleLock: (
             The right leg stays planted in the body; only the left leg lifts out on unlock, so
             the shackle never tilts or clips through the body. */}
         <motion.g animate={jiggle}>
-          {/* left-leg extension — fills the shackle into the body when locked, retracts up when unlocked */}
-          <motion.rect
-            x="12.4"
-            y="13.8"
-            width="2.2"
-            height="2.9"
-            fill={LOCK_PURPLE}
+          {/* left leg — retracts to a clearly-detached short stub when unlocked (flat tip so the
+              gap reads fully, no round-cap overhang); extends into the body when locked. */}
+          <motion.line
+            x1="13.5"
+            y1="12.5"
+            x2="13.5"
             initial={false}
-            animate={{ scaleY: locked ? 1 : 0 }}
-            transition={{ type: "spring", stiffness: 320, damping: 20 }}
-            style={{ originX: 0.5, originY: 0 }}
+            animate={{ y2: locked ? 16.7 : 13.7 }}
+            transition={{ type: "spring", stiffness: 320, damping: 22 }}
+            stroke={LOCK_PURPLE}
+            strokeWidth="2.2"
+            strokeLinecap="butt"
           />
-          {/* body */}
-          <rect x="11.5" y="16.5" width="9" height="6" rx="1.6" fill={LOCK_PURPLE} />
-          {/* keyhole */}
-          <circle cx="16" cy="19" r="1" fill="#241a4d" />
-          <rect x="15.45" y="19" width="1.1" height="2" rx="0.4" fill="#241a4d" />
-          {/* shackle: right leg into the body, over the top, short left leg (lifted when open) */}
+          {/* right leg + arc (static) */}
           <path
-            d="M18.5 16.5V12A2.5 2.5 0 0 0 13.5 12V14"
+            d="M18.5 16.7V12.5A2.5 2.5 0 0 0 13.5 12.5"
             fill="none"
             stroke={LOCK_PURPLE}
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+          {/* body — drawn over the leg bottoms so they read as inserted */}
+          <rect x="11.5" y="16.2" width="9" height="5.5" rx="1.6" fill={LOCK_PURPLE} />
+          {/* keyhole */}
+          <circle cx="16" cy="18.7" r="1" fill="#241a4d" />
+          <rect x="15.45" y="18.7" width="1.1" height="2" rx="0.4" fill="#241a4d" />
         </motion.g>
       </svg>
     </button>

@@ -31,11 +31,15 @@ type ThemeState = {
   themeId: string;
   customs: Record<string, Customization>; // themeId -> overrides
   forks: CustomTheme[]; // user-saved forked themes
+  cursorFx: boolean; // global: wallpapers follow the cursor
+  clickFx: boolean; // global: wallpapers react to clicks
   setTheme: (id: string) => void;
   patch: (id: string, c: Customization) => void;
   resetCustom: (id: string) => void;
   saveFork: (t: CustomTheme) => void;
   deleteFork: (id: string) => void;
+  setCursorFx: (b: boolean) => void;
+  setClickFx: (b: boolean) => void;
 };
 
 export const useTheme = create<ThemeState>()(
@@ -44,6 +48,8 @@ export const useTheme = create<ThemeState>()(
       themeId: DEFAULT_THEME,
       customs: {},
       forks: [],
+      cursorFx: true,
+      clickFx: true,
       setTheme: (id) => set({ themeId: id }),
       patch: (id, c) =>
         set((s) => ({ customs: { ...s.customs, [id]: { ...s.customs[id], ...c } } })),
@@ -57,6 +63,8 @@ export const useTheme = create<ThemeState>()(
         set((s) => ({ forks: [...s.forks.filter((f) => f.id !== t.id), t] })),
       deleteFork: (id) =>
         set((s) => ({ forks: s.forks.filter((f) => f.id !== id) })),
+      setCursorFx: (b) => set({ cursorFx: b }),
+      setClickFx: (b) => set({ clickFx: b }),
     }),
     { name: "gild-theme" },
   ),

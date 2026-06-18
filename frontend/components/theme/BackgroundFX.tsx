@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { THEME_MAP } from "@/lib/theme/themes";
 import { useTheme } from "@/store/theme";
 
+import { ShaderFX } from "./ShaderFX";
+
 /** Canvas starfield with drift, twinkle, and occasional shooting stars (Space theme). */
 function Starfield({ density, speed, still }: { density: number; speed: number; still: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -325,7 +327,10 @@ function Petals({ density, speed, still }: { density: number; speed: number; sti
 export function BackgroundFX() {
   const themeId = useTheme((s) => s.themeId);
   const custom = useTheme((s) => s.customs[s.themeId]);
-  const fx = THEME_MAP[themeId]?.fx;
+  const cursorFx = useTheme((s) => s.cursorFx);
+  const clickFx = useTheme((s) => s.clickFx);
+  const theme = THEME_MAP[themeId];
+  const fx = theme?.fx;
 
   const [osReduced, setOsReduced] = useState(false);
   useEffect(() => {
@@ -339,9 +344,14 @@ export function BackgroundFX() {
   if (!fx || fx.kind === "none" || fx.kind === "blobs") return null;
   const intensity = custom?.motion ?? fx.intensity;
   if (intensity <= 0) return null;
-  const reduce = osReduced || !!custom?.reduceMotion;
+  // Only the explicit per-theme "Reduce motion" toggle fully freezes the wallpaper. OS-level
+  // prefers-reduced-motion just CALMS it (slower) — these animated wallpapers are the point of the
+  // themes, so freezing them all on a system accessibility flag is the wrong default.
+  const reduce = !!custom?.reduceMotion;
+  const calm = osReduced && !reduce;
   const density = custom?.density ?? fx.density;
-  const speed = custom?.speed ?? fx.speed;
+  const speed = (custom?.speed ?? fx.speed) * (calm ? 0.45 : 1);
+  const colorKey = `${themeId}:${custom?.accent ?? ""}:${custom?.accent2 ?? ""}`;
 
   return (
     <div
@@ -349,6 +359,19 @@ export function BackgroundFX() {
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={{ opacity: Math.min(1, intensity) }}
     >
+      {fx.kind === "shader" && fx.shader && (
+        <ShaderFX
+          key={fx.shader}
+          shader={fx.shader}
+          density={density}
+          speed={speed}
+          reduce={reduce}
+          dark={theme?.base === "dark"}
+          colorKey={colorKey}
+          cursorFx={cursorFx}
+          clickFx={clickFx}
+        />
+      )}
       {fx.kind === "stars" && <Starfield density={density} speed={speed} still={reduce} />}
       {fx.kind === "synthwave" && <SynthGrid speed={speed} still={reduce} />}
       {fx.kind === "ocean" && <OceanWaves density={density} speed={speed} still={reduce} />}
