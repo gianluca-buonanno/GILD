@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 
 import { Palette } from "@/components/icons";
 import { SNAPPY } from "@/lib/motion";
-import { THEME_MAP, THEMES } from "@/lib/theme/themes";
+import { THEME_GROUPS, THEME_MAP } from "@/lib/theme/themes";
 import { type Customization, useTheme } from "@/store/theme";
 
 function toHex(c: string): string {
@@ -193,38 +193,54 @@ export function ThemeStudio() {
                   </div>
 
                   <div className="flex-1 overflow-y-auto p-3">
-                    <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Theme</div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {THEMES.map((t) => {
-                        const active = t.id === themeId;
-                        return (
-                          <motion.button
-                            key={t.id}
-                            onClick={() => setTheme(t.id)}
-                            whileHover={{ y: -2 }}
-                            whileTap={{ scale: 0.97 }}
-                            transition={SNAPPY}
-                            className="relative flex items-center gap-2 rounded-xl border p-2 text-left"
-                            style={{
-                              borderColor: active ? "var(--accent)" : "var(--glass-stroke)",
-                              background: "var(--glass-fill-strong)",
-                            }}
-                          >
-                            <span
-                              className="h-8 w-8 shrink-0 rounded-lg"
-                              style={{ background: t.swatch, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.15)" }}
-                            />
-                            <span className="min-w-0">
-                              <span className="block truncate text-[13px] font-medium text-ink">{t.name}</span>
-                              <span className="block text-[10px] text-ink-soft">{t.group}</span>
-                            </span>
-                            {active && (
-                              <span className="absolute right-2 top-2 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
-                            )}
-                          </motion.button>
-                        );
-                      })}
-                    </div>
+                    {(["Live", "Static"] as const).map((section) => (
+                      <div key={section}>
+                        <div className="mb-1 mt-1 flex items-center gap-2 px-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                            {section === "Live" ? "Live wallpapers" : "Static"}
+                          </span>
+                          <span className="h-px flex-1 bg-[var(--glass-stroke)]" />
+                        </div>
+                        {THEME_GROUPS.filter((g) => g.section === section).map((g) => (
+                          <div key={g.label} className="mb-2.5">
+                            <div className="mb-1 px-1 text-[10px] font-medium uppercase tracking-wider text-ink-soft/55">
+                              {g.label}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {g.ids
+                                .map((id) => THEME_MAP[id])
+                                .filter(Boolean)
+                                .map((t) => {
+                                  const active = t.id === themeId;
+                                  return (
+                                    <motion.button
+                                      key={t.id}
+                                      onClick={() => setTheme(t.id)}
+                                      whileHover={{ y: -2 }}
+                                      whileTap={{ scale: 0.97 }}
+                                      transition={SNAPPY}
+                                      className="relative flex items-center gap-2 rounded-xl border p-2 text-left"
+                                      style={{
+                                        borderColor: active ? "var(--accent)" : "var(--glass-stroke)",
+                                        background: "var(--glass-fill-strong)",
+                                      }}
+                                    >
+                                      <span
+                                        className="h-8 w-8 shrink-0 rounded-lg"
+                                        style={{ background: t.swatch, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.15)" }}
+                                      />
+                                      <span className="block min-w-0 truncate text-[13px] font-medium text-ink">{t.name}</span>
+                                      {active && (
+                                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
+                                      )}
+                                    </motion.button>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
 
                     <div className="mb-1 mt-4 flex items-center justify-between px-1">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Customize</span>

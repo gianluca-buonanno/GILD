@@ -2,7 +2,18 @@
  *  Each fragment shader reacts to the cursor (u_mouse) and the most recent click (u_click/u_clickT),
  *  and pulls its palette from the active theme (u_c1 = accent, u_c2 = accent-2, u_c3 = base). */
 
-export type ShaderName = "aurora" | "plasma" | "liquid" | "grid" | "warp" | "cosmos";
+export type ShaderName =
+  | "aurora"
+  | "plasma"
+  | "liquid"
+  | "grid"
+  | "warp"
+  | "cosmos"
+  | "rain"
+  | "snow"
+  | "metal"
+  | "hex"
+  | "lava";
 
 export const VERT = `
 attribute vec2 a_pos;
@@ -293,6 +304,148 @@ void main(){
 }
 `;
 
+/** Rain — slanted falling streaks in depth layers; the cursor adds wind; a click splashes a ripple. */
+const RAIN = `
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_res.xy;
+  float aspect = u_res.x / u_res.y;
+  vec3 col = mix(u_c3, u_c3 * 0.55, uv.y);
+  float t = u_time * (1.2 + u_speed * 1.8);
+  float wind = (u_mouse.x - 0.5) * 1.5;
+  float rain = 0.0;
+  for (int i = 0; i < 3; i++){
+    float fi = float(i);
+    float scale = 22.0 + fi * 16.0;
+    vec2 g = vec2(uv.x * aspect * scale + fi * 3.0, uv.y * scale * 0.6);
+    g.x += g.y * (0.28 + wind * 0.15) + wind;
+    g.y -= t * (1.0 + fi * 0.5);
+    vec2 id = floor(g);
+    float drop = step(0.9, hash21(id + fi * 7.0));
+    float fy = fract(g.y);
+    float line = smoothstep(0.14, 0.0, abs(fract(g.x) - 0.5));
+    float seg = smoothstep(0.0, 0.1, fy) * smoothstep(1.0, 0.4, fy);
+    rain += drop * line * seg * (0.4 + fi * 0.25);
+  }
+  col += rain * mix(u_c1, u_c2, 0.4) * 0.85;
+  vec2 cpt = vec2(u_click.x * aspect, u_click.y);
+  float cd = distance(vec2(uv.x * aspect, uv.y), cpt);
+  col += u_c2 * max(0.0, sin(cd * 32.0 - u_clickT * 12.0)) * exp(-u_clickT * 3.0) * smoothstep(0.3, 0.0, cd) * 0.6;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/** Snow — drifting flakes in depth layers that sway; the cursor blows them sideways; click flashes. */
+const SNOW = `
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_res.xy;
+  float aspect = u_res.x / u_res.y;
+  vec3 col = mix(u_c3, u_c3 * 0.7, uv.y);
+  float t = u_time * (0.25 + u_speed * 0.5);
+  float wind = (u_mouse.x - 0.5) * 1.2;
+  float snow = 0.0;
+  for (int i = 0; i < 3; i++){
+    float fi = float(i);
+    float scale = 7.0 + fi * 6.0;
+    vec2 g = vec2(uv.x * aspect, uv.y) * scale;
+    g.y += t * (1.0 + fi * 0.6);
+    g.x += sin(g.y * 0.6 + fi * 2.0) * 0.35 + wind * (1.0 + fi);
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float present = step(0.82, hash21(id + fi * 11.0));
+    vec2 off = (vec2(hash21(id + 1.7), hash21(id + 3.3)) - 0.5) * 0.6;
+    float d = length(f - off);
+    float size = mix(0.06, 0.16, hash21(id + 4.5));
+    snow += present * smoothstep(size, size * 0.3, d) * (0.5 + fi * 0.3);
+  }
+  col += snow * mix(vec3(1.0), u_c1, 0.15);
+  float cd = distance(vec2(uv.x * aspect, uv.y), vec2(u_click.x * aspect, u_click.y));
+  col += u_c1 * exp(-u_clickT * 3.0) * smoothstep(0.4, 0.0, cd) * 0.3;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/** Liquid metal — chrome metaballs with metallic banding + speculars; a blob tracks the cursor. */
+const METAL = `
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res.xy) / u_res.y;
+  vec2 m = (u_mouse - 0.5) * vec2(u_res.x / u_res.y, 1.0);
+  float t = u_time * (0.18 + u_speed * 0.3);
+  float v = 0.0;
+  for (int i = 0; i < 4; i++){
+    float fi = float(i);
+    vec2 c = 0.55 * vec2(sin(t + fi * 1.7), cos(t * 0.8 + fi * 2.3));
+    v += 0.10 / (length(uv - c) + 0.05);
+  }
+  v += 0.16 / (length(uv - m) + 0.05);
+  v += fbm(uv * 2.5 + t) * 0.6;
+  float band = sin(v * 3.0);
+  float spec = pow(0.5 + 0.5 * band, 8.0);
+  vec3 col = mix(u_c3, u_c1, 0.5 + 0.5 * band);
+  col = mix(col, u_c2, smoothstep(0.55, 1.0, abs(band)));
+  col += vec3(1.0) * spec * 0.55;
+  vec2 cp = (u_click - 0.5) * vec2(u_res.x / u_res.y, 1.0);
+  float cd = length(cp - uv);
+  col += vec3(1.0) * max(0.0, sin(cd * 24.0 - u_clickT * 10.0)) * exp(-u_clickT * 2.5) * smoothstep(0.6, 0.0, cd) * 0.4;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/** Honeycomb — a hex grid that breathes; cells light up near the cursor; a click pulses outward. */
+const HEX = `
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_res.xy;
+  float aspect = u_res.x / u_res.y;
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 8.0;
+  vec2 m = (u_mouse - 0.5) * vec2(aspect, 1.0) * 8.0;
+  vec2 cl = (u_click - 0.5) * vec2(aspect, 1.0) * 8.0;
+  float t = u_time * (0.4 + u_speed * 0.6);
+  vec2 s = vec2(1.0, 1.7320508);
+  vec2 a = mod(p, s) - s * 0.5;
+  vec2 b = mod(p - s * 0.5, s) - s * 0.5;
+  float useA = step(dot(a, a), dot(b, b));
+  vec2 gv = mix(b, a, useA);
+  vec2 id = p - gv;
+  vec2 ap = abs(gv);
+  float edge = max(dot(ap, vec2(0.5, 0.8660254)), ap.x);
+  float outline = smoothstep(0.5, 0.46, edge) - smoothstep(0.46, 0.42, edge);
+  float h = hash21(id);
+  float pulse = 0.5 + 0.5 * sin(t * 2.0 + h * 6.2831);
+  float mglow = smoothstep(3.5, 0.0, length(id - m));
+  float cwave = exp(-u_clickT * 1.4) * max(0.0, sin(length(id - cl) * 0.7 - u_clickT * 6.0));
+  float glow = pulse * 0.25 + mglow * 0.9 + cwave * 0.8;
+  vec3 col = u_c3;
+  col += u_c1 * outline * (0.5 + glow);
+  col += u_c2 * smoothstep(0.46, 0.0, edge) * glow * 0.5;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/** Lava — molten rock with glowing cracks and pools; the cursor heats it; a click erupts a ring. */
+const LAVA = `
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_res.xy;
+  float aspect = u_res.x / u_res.y;
+  vec2 p = uv * vec2(aspect, 1.0) * 3.0;
+  vec2 m = u_mouse * vec2(aspect, 1.0) * 3.0;
+  float t = u_time * (0.08 + u_speed * 0.16);
+  vec2 q = p + vec2(fbm(p + t), fbm(p.yx - t)) * 0.9;
+  float f = fbm(q * 1.6 + t * 0.5);
+  float heat = smoothstep(0.42, 0.78, f);
+  float crack = 1.0 - smoothstep(0.0, 0.07, abs(f - 0.42));
+  float glow = heat + crack * 0.8;
+  glow += smoothstep(1.0, 0.0, length(p - m)) * 0.5;
+  glow = clamp(glow, 0.0, 1.0);
+  vec3 rock = u_c3 * 0.5;
+  vec3 lava = mix(u_c1, u_c2, heat);
+  vec3 col = mix(rock, lava, glow);
+  col += u_c2 * pow(glow, 3.0) * 0.5;
+  vec2 cp = u_click * vec2(aspect, 1.0) * 3.0;
+  float cd = length(cp - p);
+  col += u_c2 * max(0.0, sin(cd * 8.0 - u_clickT * 8.0)) * exp(-u_clickT * 2.0) * smoothstep(1.5, 0.0, cd) * 0.6;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
 const MAIN: Record<ShaderName, string> = {
   aurora: AURORA,
   plasma: PLASMA,
@@ -300,6 +453,11 @@ const MAIN: Record<ShaderName, string> = {
   grid: GRID,
   warp: WARP,
   cosmos: COSMOS,
+  rain: RAIN,
+  snow: SNOW,
+  metal: METAL,
+  hex: HEX,
+  lava: LAVA,
 };
 
 export function fragSource(name: ShaderName): string {
