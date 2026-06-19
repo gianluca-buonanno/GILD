@@ -204,8 +204,17 @@ export const Library = (p: IconProps) => (
   </Svg>
 );
 
+export const System = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="7" y="7" width="10" height="10" rx="1.5" />
+    <rect x="10" y="10" width="4" height="4" rx="0.5" />
+    <path d="M10 3v2M14 3v2M10 19v2M14 19v2M3 10h2M3 14h2M19 10h2M19 14h2" />
+  </Svg>
+);
+
 const MAP: Record<string, (p: IconProps) => ReactElement> = {
   chat: ChatIcon,
+  system: System,
   cookbook: Cookbook,
   agent: Agent,
   compare: Compare,

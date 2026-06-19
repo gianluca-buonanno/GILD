@@ -19,6 +19,7 @@ import orjson
 
 from gild.config import get_settings
 from gild.db.base import new_ulid
+from gild.kernel.activity import activity
 from gild.providers.base import ChatMessage, ChatRequest
 from gild.streaming.schema import (
     ApprovalRequestFrame,
@@ -341,11 +342,22 @@ async def run_agent(
     elif hasattr(provider, "agent_stream"):
         native = True
 
-    if native and hasattr(provider, "agent_stream"):
-        async for f in _run_native(app, provider, registry, model, content, approval):
+    act = activity.start("agent", content, model)
+    try:
+        if native and hasattr(provider, "agent_stream"):
+            inner = _run_native(app, provider, registry, model, content, approval)
+        elif hasattr(provider, "chat_stream"):
+            inner = _run_prompted(app, provider, registry, model, content, approval)
+        else:
+            yield ErrorFrame(
+                message="The selected provider can't run the agent.", code="no_agent_provider"
+            )
+            return
+        async for f in inner:
+            if act.cancelled.is_set():  # stopped from the System cockpit
+                break
+            if getattr(f, "type", None) == "token":
+                act.on_token()
             yield f
-    elif hasattr(provider, "chat_stream"):
-        async for f in _run_prompted(app, provider, registry, model, content, approval):
-            yield f
-    else:
-        yield ErrorFrame(message="The selected provider can't run the agent.", code="no_agent_provider")
+    finally:
+        activity.finish(act.id)

@@ -11,6 +11,7 @@ import { LibraryPanel } from "@/components/library/LibraryPanel";
 import { MemoryPanel } from "@/components/memory/MemoryPanel";
 import { NotesPanel } from "@/components/notes/NotesPanel";
 import { ResearchPanel } from "@/components/research/ResearchPanel";
+import { SystemPanel } from "@/components/system/SystemPanel";
 import { TasksPanel } from "@/components/tasks/TasksPanel";
 import { useUI } from "@/store/ui";
 
@@ -34,6 +35,8 @@ function panelFor(view: string) {
       return <ResearchPanel />;
     case "library":
       return <LibraryPanel />;
+    case "system":
+      return <SystemPanel />;
     default:
       return <ChatPanel />;
   }

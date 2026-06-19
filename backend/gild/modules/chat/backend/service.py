@@ -14,6 +14,7 @@ from sqlmodel import select
 
 from gild.config import get_settings
 from gild.db.engine import SessionLocal
+from gild.kernel.activity import activity
 from gild.net import OfflineBlockedError
 from gild.providers.base import ChatMessage as ProviderMessage
 from gild.providers.base import ChatRequest
@@ -124,6 +125,7 @@ async def run_chat_stream(
     req = ChatRequest(model=model, messages=msgs, options=options or {})
     acc: list[str] = []
     state = {"assistant_id": None, "persisted": False}
+    act = activity.start("chat", _title_from(content), model)
 
     async def _persist_assistant() -> None:
         if state["persisted"]:
@@ -141,8 +143,11 @@ async def run_chat_stream(
 
     try:
         async for frame in provider.chat_stream(req):
+            if act.cancelled.is_set():  # stopped from the System cockpit
+                break
             if frame.type == "token":
                 acc.append(frame.content)
+                act.on_token()
             yield frame
         await _persist_assistant()
         yield DoneFrame(session_id=sid, message_id=state["assistant_id"])
@@ -151,5 +156,6 @@ async def run_chat_stream(
     except Exception as exc:  # noqa: BLE001 — surface a graceful error frame, not a 500 mid-stream
         yield ErrorFrame(message=f"Chat failed: {exc}", code="internal")
     finally:
+        activity.finish(act.id)
         # Covers client disconnect (GeneratorExit) — saves the partial answer.
         await _persist_assistant()
