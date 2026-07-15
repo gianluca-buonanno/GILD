@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from gild import vision_models as vmodels
 from gild.streaming.sse import SSE_HEADERS, encode
 
 from . import service
@@ -20,8 +21,24 @@ async def health() -> dict:
 
 @router.get("/models")
 async def models(request: Request) -> list[dict]:
-    """Installed, vision-capable models (for the panel's model picker)."""
+    """Installed, vision-capable models (strongest first) for the panel's model picker."""
     return await service.vision_models(request.app)
+
+
+class PrefBody(BaseModel):
+    model: str | None = None
+
+
+@router.get("/preference")
+async def get_preference() -> dict:
+    """The shared vision model preference (used by Screen Sage AND Documents OCR)."""
+    return {"model": await vmodels.get_preference()}
+
+
+@router.post("/preference")
+async def set_preference(body: PrefBody) -> dict:
+    await vmodels.set_preferred(body.model)
+    return {"model": body.model}
 
 
 class AskBody(BaseModel):

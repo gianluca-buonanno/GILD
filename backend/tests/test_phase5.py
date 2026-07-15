@@ -7,17 +7,20 @@ import types
 from gild.db.migrate import init_db
 
 
-async def test_note_reminder_fires():
+async def test_document_reminder_fires():
+    """Reminders were folded from Notes into the unified documents workspace."""
     await init_db()
     from gild import notify
-    from gild.modules.notes.backend import service as notes
+    from gild.modules.documents.backend import service as documents
 
-    n = await notes.create_note("Call mom", "", remind_at="2000-01-01T00:00:00+00:00", channel="browser")
+    d = await documents.create_document(
+        "Call mom", "markdown", "", remind_at="2000-01-01T00:00:00+00:00"
+    )
     app = types.SimpleNamespace(state=types.SimpleNamespace())
-    await notes.check_reminders(app)
+    await documents.check_reminders(app)
     assert any("Call mom" in u["title"] for u in await notify.list_unread())
     await notify.mark_all_read()
-    await notes.delete_note(n["id"])
+    await documents.delete_document(d["id"])
 
 
 async def test_todo_crud():

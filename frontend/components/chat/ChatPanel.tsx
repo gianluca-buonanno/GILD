@@ -6,13 +6,16 @@ import { createPortal } from "react-dom";
 
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { Memory as MemoryIcon, Mic, Plus, Send, Speaker, SpeakerOff, Sparkles, Stop } from "@/components/icons";
 import { SelectionRemember } from "@/components/memory/SelectionRemember";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
+import { MicRecorder, supportsMic } from "@/lib/voice/audio";
+import { transcribeWav } from "@/lib/voice/stt";
+import { useSpeech } from "@/lib/voice/useSpeech";
 
 import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
@@ -125,6 +128,73 @@ export function ChatPanel() {
   const [distillMsg, setDistillMsg] = useState<string | null>(null);
   const [distilling, setDistilling] = useState(false);
 
+  // ── voice: push-to-talk mic + spoken replies (all local) ──────────────────
+  const speech = useSpeech();
+  const micRef = useRef<MicRecorder | null>(null);
+  const [micOn, setMicOn] = useState(false);
+  const [micBusy, setMicBusy] = useState(false);
+  const lastSpokenRef = useRef<string | null>(null);
+
+  const toggleMic = async () => {
+    if (micOn) {
+      setMicOn(false);
+      const rec = micRef.current;
+      micRef.current = null;
+      if (!rec) return;
+      const wav = rec.takeWav();
+      rec.stop();
+      if (!wav) return;
+      setMicBusy(true);
+      try {
+        const text = await transcribeWav(wav);
+        if (text) {
+          setInput((p) => (p ? `${p} ${text}` : text));
+          taRef.current?.focus();
+        }
+      } catch {
+        /* transcription is best-effort */
+      } finally {
+        setMicBusy(false);
+      }
+    } else {
+      if (!supportsMic()) return;
+      const rec = new MicRecorder();
+      try {
+        await rec.start();
+      } catch {
+        return;
+      }
+      micRef.current = rec;
+      setMicOn(true);
+    }
+  };
+
+  const toggleSpeak = () => {
+    if (!speech.enabled) {
+      // Don't replay history — only speak replies that arrive from here on.
+      lastSpokenRef.current = messages[messages.length - 1]?.id ?? null;
+    } else {
+      speech.cancel();
+    }
+    speech.setEnabled(!speech.enabled);
+  };
+
+  // Speak each assistant reply once it finishes streaming (when "Speak" is on).
+  useEffect(() => {
+    if (!speech.enabled || streaming) return;
+    const l = messages[messages.length - 1];
+    if (l && l.role === "assistant" && l.id !== lastSpokenRef.current && (l.content ?? "").trim()) {
+      lastSpokenRef.current = l.id;
+      speech.speak(l.content);
+    }
+  }, [streaming, messages, speech.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    return () => {
+      micRef.current?.stop();
+    };
+  }, []);
+
   const distill = async () => {
     if (!sessionId || distilling || streaming) return;
     setDistilling(true);
@@ -189,6 +259,7 @@ export function ChatPanel() {
   const submit = () => {
     const v = input.trim();
     if (!v) return;
+    speech.cancel();
     setInput("");
     send(v);
   };
@@ -196,6 +267,7 @@ export function ChatPanel() {
   const doInterject = () => {
     const v = input.trim();
     if (!v) return;
+    speech.cancel();
     setInput("");
     interject(v);
   };
@@ -230,6 +302,22 @@ export function ChatPanel() {
           Remember{mounted && remember ? " · on" : ""}
         </button>
         {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
+        {mounted && speech.supported && (
+          <button
+            onClick={toggleSpeak}
+            title={speech.enabled ? "Spoken replies on — GILD reads answers aloud (local voice)" : "Speak replies aloud with a local voice"}
+            aria-pressed={mounted && speech.enabled}
+            className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors"
+            style={
+              mounted && speech.enabled
+                ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" }
+                : { borderColor: "var(--glass-stroke)", color: "var(--text-secondary)" }
+            }
+          >
+            {mounted && speech.enabled ? <Speaker size={15} /> : <SpeakerOff size={15} />}
+            Speak
+          </button>
+        )}
         <GlassButton
           onClick={distill}
           disabled={!sessionId || streaming || distilling}
@@ -350,6 +438,18 @@ export function ChatPanel() {
             placeholder={streaming ? "Type the next message — Enter queues it…" : "Message GILD…"}
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
+          {mounted && supportsMic() && (
+            <GlassButton
+              onClick={toggleMic}
+              disabled={micBusy}
+              aria-label={micOn ? "Stop recording and transcribe" : "Dictate with your voice"}
+              title={micOn ? "Stop & transcribe (local)" : micBusy ? "Transcribing…" : "Push to talk — dictate locally"}
+              className="h-10 w-10 justify-center p-0"
+              style={micOn ? { background: "var(--danger)", color: "#fff", borderColor: "var(--danger)" } : undefined}
+            >
+              {micBusy ? <span className="text-[11px]">…</span> : micOn ? <Stop size={16} /> : <Mic size={17} />}
+            </GlassButton>
+          )}
           {streaming && (
             <GlassButton
               onClick={doInterject}

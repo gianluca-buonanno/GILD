@@ -10,21 +10,26 @@ autosave stays snappy; imported sources are ingested in the background after upl
 from __future__ import annotations
 
 import asyncio
+import base64
+import re
 import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import orjson
+from sqlalchemy import text
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
 from gild.config import get_settings
 from gild.db.base import utcnow
-from gild.db.engine import SessionLocal
+from gild.db.engine import SessionLocal, engine
+from gild.db.settings import get_setting, set_setting
 from gild.log import get_logger
+from gild.notify import deliver
 from gild.paths import BLOBS_DIR
 from gild.providers.base import ChatMessage, ChatRequest
-from gild.streaming.schema import DoneFrame, ErrorFrame, Frame
 from gild.vector import embed as embedder
 from gild.vector.fts import FtsIndex
 from gild.vector.hybrid import fused_ids
@@ -47,6 +52,30 @@ SUGGEST_SYS = (
     "You are a precise document editor. Apply the user's instruction to the document. "
     "Return ONLY the full revised document — no commentary, no preamble, no code fences."
 )
+
+SUGGEST_SYS_GROUNDED = (
+    "You are a precise document editor with access to excerpts from the user's OTHER documents. "
+    "Apply the user's instruction to the document, drawing on the provided excerpts where relevant "
+    "and citing them inline as [1], [2] matching the numbered excerpts. Return ONLY the full revised "
+    "document — no commentary, no preamble, no code fences."
+)
+
+SUMMARY_SYS = (
+    "Write a clear, faithful summary of the document that captures its main topics, key points, "
+    "findings, and purpose. Aim for 3–6 sentences (a short paragraph); be specific and don't omit "
+    "important context. Plain prose only — no preamble, no lists, no headings, no code fences."
+)
+
+
+def _summary_input(content: str, budget: int = 14000) -> str:
+    """Feed the model a representative slice of the doc — head + tail so long docs keep their
+    intro AND conclusion instead of being truncated to just the opening."""
+    content = (content or "").strip()
+    if len(content) <= budget:
+        return content
+    head = int(budget * 0.62)
+    tail = budget - head - 12
+    return f"{content[:head]}\n\n[…]\n\n{content[-tail:]}"
 
 _ASK_SYS = (
     "You answer using ONLY the user's provided document excerpts. Cite sources inline as [1], [2] "
@@ -87,8 +116,24 @@ async def _drop_chunks(ids: list[str]) -> None:
 # ── authored documents (CRUD + versions + AI suggest) ─────────────────────────
 async def list_documents() -> list[dict]:
     async with SessionLocal() as db:
-        rows = (await db.exec(select(Document).order_by(Document.updated_at.desc()))).all()
-        return [{"id": r.id, "title": r.title, "kind": r.kind, "updated_at": r.updated_at} for r in rows]
+        rows = (
+            await db.exec(
+                select(Document).order_by(Document.pinned.desc(), Document.updated_at.desc())
+            )
+        ).all()
+        return [
+            {
+                "id": r.id,
+                "title": r.title,
+                "kind": r.kind,
+                "updated_at": r.updated_at,
+                "pinned": r.pinned,
+                "remind_at": r.remind_at,
+                "channel": r.channel,
+                "reminded": r.reminded,
+            }
+            for r in rows
+        ]
 
 
 async def get_document(doc_id: str) -> dict | None:
@@ -97,9 +142,18 @@ async def get_document(doc_id: str) -> dict | None:
         return d.model_dump() if d else None
 
 
-async def create_document(title: str = "Untitled", kind: str = "markdown", content: str = "") -> dict:
+async def create_document(
+    title: str = "Untitled",
+    kind: str = "markdown",
+    content: str = "",
+    pinned: bool = False,
+    remind_at: str | None = None,
+    channel: str = "browser",
+) -> dict:
     async with SessionLocal() as db:
-        d = Document(title=title, kind=kind, content=content)
+        d = Document(
+            title=title, kind=kind, content=content, pinned=pinned, remind_at=remind_at, channel=channel
+        )
         db.add(d)
         await db.commit()
         await db.refresh(d)
@@ -110,7 +164,14 @@ async def create_document(title: str = "Untitled", kind: str = "markdown", conte
 
 
 async def update_document(
-    doc_id: str, content: str | None = None, title: str | None = None, note: str = "edit"
+    doc_id: str,
+    content: str | None = None,
+    title: str | None = None,
+    pinned: bool | None = None,
+    remind_at: str | None = None,
+    channel: str | None = None,
+    reset_reminder: bool = False,
+    note: str = "edit",
 ) -> dict | None:
     changed = False
     async with SessionLocal() as db:
@@ -123,6 +184,13 @@ async def update_document(
             changed = True
         if title is not None:
             d.title = title
+        if pinned is not None:
+            d.pinned = pinned
+        if channel is not None:
+            d.channel = channel
+        if reset_reminder:  # a new/changed reminder time re-arms delivery
+            d.remind_at = remind_at
+            d.reminded = False
         d.updated_at = utcnow()
         db.add(d)
         await db.commit()
@@ -191,30 +259,392 @@ async def revert_document(doc_id: str, version_id: str) -> dict | None:
 
 
 async def suggest_stream(
-    app: Any, doc_id: str, instruction: str, model: str | None = None
-) -> AsyncIterator[Frame]:
+    app: Any, doc_id: str, instruction: str, model: str | None = None, use_knowledge: bool = False
+) -> AsyncIterator[dict]:
     d = await get_document(doc_id)
     if not d:
-        yield ErrorFrame(message="document not found")
+        yield {"type": "error", "message": "document not found"}
         return
     provider = app.state.providers.get("ollama") or app.state.providers.default()
     if provider is None:
-        yield ErrorFrame(message="No model provider available.")
+        yield {"type": "error", "message": "No model provider available."}
         return
     model = model or settings.default_model
-    user = f"INSTRUCTION:\n{instruction}\n\nDOCUMENT ({d['kind']}):\n{d['content']}"
+
+    grounding = ""
+    if use_knowledge:
+        # Retrieve from the rest of the workspace (never this doc's own chunks) to write from context.
+        # Best-effort: if retrieval fails, fall back to an ungrounded revision rather than aborting.
+        try:
+            hits = [h for h in await recall(f"{d['title']} {instruction}".strip(), k=8) if h.get("ref_id") != doc_id][:5]
+        except Exception as exc:  # noqa: BLE001
+            log.warning("suggest grounding recall failed: %s", exc)
+            hits = []
+        if hits:
+            yield {
+                "type": "sources",
+                "sources": [
+                    {"n": i + 1, "title": h["title"], "origin": h["origin"], "ref_id": h["ref_id"]}
+                    for i, h in enumerate(hits)
+                ],
+            }
+            excerpts = "\n\n".join(f"[{i + 1}] {h['title']}\n{h['text'][:800]}" for i, h in enumerate(hits))
+            grounding = (
+                "\n\nRELEVANT EXCERPTS FROM THE USER'S OTHER DOCUMENTS "
+                "(draw on these where useful; cite as [n]):\n" + excerpts
+            )
+
+    system = SUGGEST_SYS_GROUNDED if grounding else SUGGEST_SYS
+    user = f"INSTRUCTION:\n{instruction}\n\nDOCUMENT ({d['kind']}):\n{d['content']}{grounding}"
     req = ChatRequest(
         model=model,
         messages=[
-            ChatMessage(role="system", content=SUGGEST_SYS),
+            ChatMessage(role="system", content=system),
             ChatMessage(role="user", content=user),
         ],
         options={"temperature": 0.2},
     )
     async for frame in provider.chat_stream(req):
-        if frame.type in ("token", "error"):
-            yield frame
-    yield DoneFrame(model=model)
+        if frame.type == "token":
+            yield {"type": "token", "content": frame.content}
+        elif frame.type == "error":
+            yield {"type": "error", "message": frame.message}
+            return
+    yield {"type": "done"}
+
+
+async def related(doc_id: str, k: int = 5) -> list[dict]:
+    """Other documents/sources most similar to this one (by hybrid recall), deduped to distinct items."""
+    d = await get_document(doc_id)
+    if not d or not (d["content"] or "").strip():
+        return []
+    hits = await recall((d["title"] + " " + d["content"])[:2000], k=k * 4)
+    seen: set[str] = set()
+    out: list[dict] = []
+    for h in hits:
+        rid = h["ref_id"]
+        if rid == doc_id or rid in seen:
+            continue
+        seen.add(rid)
+        out.append({"ref_id": rid, "origin": h["origin"], "title": h["title"], "path": h.get("path", "")})
+        if len(out) >= k:
+            break
+    return out
+
+
+# ── knowledge graph (wikilinks) + concept maps ────────────────────────────────
+async def graph_data() -> dict:
+    """Everything the client needs to build the [[wikilink]] knowledge graph: authored docs carry
+    their body (links are parsed client-side); imported sources are included as link targets."""
+    async with SessionLocal() as db:
+        docs = (await db.exec(select(Document))).all()
+        sources = (await db.exec(select(DocSource))).all()
+    return {
+        "docs": [
+            {"id": d.id, "title": d.title, "body": d.content, "kind": d.kind, "pinned": d.pinned}
+            for d in docs
+        ],
+        "sources": [
+            {"id": s.id, "title": s.name or s.path, "kind": "source"}
+            for s in sources
+            if s.status != "error"
+        ],
+    }
+
+
+def _map_markdown(title: str, concepts: list[str], links: list[list[str]]) -> str:
+    """Serialize a concept map as a markdown doc whose [[wikilinks]] wire it into the graph.
+    Concepts that share a title with a real doc auto-connect to it; the rest become concept nodes."""
+    seen: list[str] = []
+    for c in concepts:
+        c = (c or "").strip()
+        if c and c not in seen:
+            seen.append(c)
+    lines = [f"# {title}", "", f"Concept map · {len(seen)} concepts", ""]
+    pairs = [(str(a).strip(), str(b).strip()) for a, b in links if str(a).strip() and str(b).strip()]
+    if pairs:
+        lines.append("## Connections")
+        for a, b in pairs:
+            lines.append(f"- [[{a}]] → [[{b}]]")
+        lines.append("")
+    if seen:
+        lines.append("## Concepts")
+        lines.append(" · ".join(f"[[{c}]]" for c in seen))
+        lines.append("")
+    return "\n".join(lines)
+
+
+async def create_concept_map(title: str, concepts: list[str], links: list[list[str]]) -> dict:
+    """Persist a mind-map (from Insights/Transform) as a standalone `map` document that also
+    participates in the vault graph via its wikilinks."""
+    content = _map_markdown(title or "Concept map", concepts or [], links or [])
+    return await create_document(title=title or "Concept map", kind="map", content=content)
+
+
+# ── reminders (folded in from the retired Notes module) ───────────────────────
+async def check_reminders(app: Any) -> None:
+    """Scheduler tick: fire any due, un-fired reminders on authored documents."""
+    now = utcnow()
+    async with SessionLocal() as db:
+        due = (
+            await db.exec(
+                select(Document)
+                .where(Document.remind_at != None)  # noqa: E711
+                .where(Document.reminded == False)  # noqa: E712
+            )
+        ).all()
+        for d in due:
+            if d.remind_at and d.remind_at <= now:
+                await deliver(app, f"⏰ {d.title}", (d.content or "")[:280], d.channel, source="reminder")
+                d.reminded = True
+                db.add(d)
+        await db.commit()
+
+
+async def migrate_notes() -> int:
+    """One-time fold of the legacy `notes` table into the unified documents store, so old notes
+    become searchable/answerable docs with universal wikilinks + reminders. Idempotent via a
+    settings flag; the `notes` table is left intact as a backup and indexing is done by backfill."""
+    if await get_setting("documents.notes_migrated", False):
+        return 0
+    try:
+        async with engine.connect() as conn:
+            exists = (
+                await conn.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'")
+                )
+            ).first()
+            if not exists:
+                await set_setting("documents.notes_migrated", True)
+                return 0
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT id, title, body, pinned, remind_at, channel, reminded, "
+                        "created_at, updated_at FROM notes"
+                    )
+                )
+            ).all()
+    except Exception as exc:  # noqa: BLE001 — never let migration block startup
+        log.warning("notes migration read failed: %s", exc)
+        return 0
+    migrated = 0
+    async with SessionLocal() as db:
+        for r in rows:
+            m = r._mapping
+            if await db.get(Document, m["id"]):
+                continue  # already migrated (re-run safety)
+            d = Document(
+                id=m["id"],
+                title=m["title"] or "Untitled note",
+                kind="markdown",
+                content=m["body"] or "",
+                pinned=bool(m["pinned"]),
+                remind_at=m["remind_at"],
+                channel=m["channel"] or "browser",
+                reminded=bool(m["reminded"]),
+                created_at=m["created_at"] or utcnow(),
+                updated_at=m["updated_at"] or utcnow(),
+            )
+            db.add(d)
+            migrated += 1
+        await db.commit()
+    await set_setting("documents.notes_migrated", True)
+    if migrated:
+        log.info("Migrated %d note(s) into the documents workspace.", migrated)
+    return migrated
+
+
+async def summarize_stream(app: Any, doc_id: str) -> AsyncIterator[dict]:
+    d = await get_document(doc_id)
+    if not d or not (d["content"] or "").strip():
+        yield {"type": "token", "content": "Nothing to summarize yet."}
+        yield {"type": "done"}
+        return
+    provider = app.state.providers.get("ollama") or app.state.providers.default()
+    if provider is None:
+        yield {"type": "error", "message": "No model provider available."}
+        return
+    req = ChatRequest(
+        model=settings.default_model,
+        messages=[
+            ChatMessage(role="system", content=SUMMARY_SYS),
+            ChatMessage(role="user", content=_summary_input(d["content"])),
+        ],
+        options={"temperature": 0.3},
+    )
+    async for frame in provider.chat_stream(req):
+        if frame.type == "token":
+            yield {"type": "token", "content": frame.content}
+        elif frame.type == "error":
+            yield {"type": "error", "message": frame.message}
+            return
+    yield {"type": "done"}
+
+
+# ── one-click transforms (flashcards / action items / mind-map) ───────────────
+_TRANSFORM = {
+    "flashcards": (
+        "From the document, create 6–10 study flashcards. Return ONLY a JSON array of "
+        '{"q":"question","a":"answer"} objects. No prose, no code fences.'
+    ),
+    "actions": (
+        "Extract the actionable to-do items implied by the document. Return ONLY a JSON array of "
+        "short imperative strings. If there are none, return []. No prose, no code fences."
+    ),
+    "mindmap": (
+        "Build a concept map of the document. Return ONLY JSON of the form "
+        '{"concepts":["..."],"links":[["conceptA","conceptB"]]} with 6–14 concepts; each link '
+        "connects two related concepts by their EXACT concept strings. No prose, no code fences."
+    ),
+}
+
+
+def _extract_json(raw: str, want: str) -> Any:
+    """Parse a JSON array/object from a possibly-chatty model reply."""
+    raw = (raw or "").strip()
+    try:
+        return orjson.loads(raw)
+    except orjson.JSONDecodeError:
+        pass
+    m = re.search(r"\[.*\]" if want == "array" else r"\{.*\}", raw, re.S)
+    if m:
+        try:
+            return orjson.loads(m.group(0))
+        except orjson.JSONDecodeError:
+            return None
+    return None
+
+
+async def transform(app: Any, doc_id: str, kind: str) -> dict:
+    d = await get_document(doc_id)
+    if not d or not (d["content"] or "").strip():
+        return {"kind": kind, "error": "Nothing to transform yet."}
+    spec = _TRANSFORM.get(kind)
+    if not spec:
+        return {"kind": kind, "error": "Unknown transform."}
+    provider = app.state.providers.get("ollama") or app.state.providers.default()
+    if provider is None:
+        return {"kind": kind, "error": "No model provider available."}
+
+    req = ChatRequest(
+        model=settings.default_model,
+        messages=[ChatMessage(role="system", content=spec), ChatMessage(role="user", content=d["content"][:6000])],
+        options={"temperature": 0.2},
+    )
+    acc: list[str] = []
+    async for frame in provider.chat_stream(req):
+        if frame.type == "token":
+            acc.append(frame.content)
+        elif frame.type == "error":
+            return {"kind": kind, "error": frame.message}
+    raw = "".join(acc)
+
+    if kind == "flashcards":
+        parsed = _extract_json(raw, "array")
+        if isinstance(parsed, dict):  # models sometimes wrap it, e.g. {"flashcards":[...]}
+            parsed = next((v for v in parsed.values() if isinstance(v, list)), [])
+        cards: list[dict] = []
+        for x in parsed if isinstance(parsed, list) else []:
+            if not isinstance(x, dict):
+                continue
+            q = str(x.get("q") or x.get("question") or x.get("front") or "").strip()
+            a = str(x.get("a") or x.get("answer") or x.get("back") or "").strip()
+            if q and a:
+                cards.append({"q": q, "a": a})
+        return {"kind": "flashcards", "cards": cards}
+
+    if kind == "actions":
+        arr = _extract_json(raw, "array")
+        items = [str(x).strip() for x in (arr if isinstance(arr, list) else []) if str(x).strip()]
+        return {"kind": "actions", "items": items}
+
+    # mindmap
+    obj = _extract_json(raw, "object")
+    if not isinstance(obj, dict):
+        obj = {}
+    by_lower: dict[str, str] = {}
+    nodes: list[dict] = []
+    for c in obj.get("concepts") or []:
+        label = str(c).strip()
+        if label and label.lower() not in by_lower:
+            by_lower[label.lower()] = label
+            nodes.append({"id": label, "label": label})
+    edges: list[dict] = []
+    seen_edges: set[tuple[str, str]] = set()
+    for pair in obj.get("links") or []:
+        if isinstance(pair, list) and len(pair) == 2:
+            a, b = str(pair[0]).strip().lower(), str(pair[1]).strip().lower()
+            if a in by_lower and b in by_lower and a != b and (a, b) not in seen_edges and (b, a) not in seen_edges:
+                seen_edges.add((a, b))
+                edges.append({"from": by_lower[a], "to": by_lower[b]})
+    return {"kind": "mindmap", "nodes": nodes, "edges": edges}
+
+
+async def source_blob(source_id: str) -> tuple[str, str] | None:
+    """Return (blob_path, filename) for an uploaded source, if its blob is present under BLOBS_DIR."""
+    async with SessionLocal() as db:
+        src = await db.get(DocSource, source_id)
+    if not src or not src.blob_path:
+        return None
+    p = Path(src.blob_path)
+    try:
+        if p.is_file() and p.resolve().is_relative_to(BLOBS_DIR.resolve()):
+            return str(p), src.name or p.name
+    except OSError:
+        return None
+    return None
+
+
+def _stitch(chunks: list[str]) -> str:
+    """Reassemble overlapping chunks into readable text (drops the repeated seam of ~OVERLAP chars)."""
+    out = ""
+    for ch in chunks:
+        if not out:
+            out = ch
+            continue
+        maxo = min(len(out), len(ch), ingest.OVERLAP + 80)
+        k = 0
+        for cand in range(maxo, 0, -1):
+            if out[-cand:] == ch[:cand]:
+                k = cand
+                break
+        out += ch[k:]
+    return out
+
+
+async def source_text(source_id: str, limit: int = 120_000) -> str:
+    """The extracted text of an imported source, for on-screen preview. Prefers a clean re-extraction
+    from the original file; falls back to the stored (OCR / chunked) text."""
+    async with SessionLocal() as db:
+        src = await db.get(DocSource, source_id)
+    if not src:
+        return ""
+    path = Path(src.blob_path or src.path or "")
+    if path.is_file():
+        text = await run_in_threadpool(ingest.extract_text, path)
+        if text.strip():
+            return text[:limit]
+    async with SessionLocal() as db:
+        rows = (
+            await db.exec(
+                select(DocChunk)
+                .where(DocChunk.origin == "imported", DocChunk.ref_id == source_id)
+                .order_by(DocChunk.path, DocChunk.ordinal)
+            )
+        ).all()
+    if not rows:
+        return ""
+    if len({r.path for r in rows}) <= 1:
+        return _stitch([r.text for r in rows])[:limit]
+    parts: list[str] = []  # a folder of many files → group with headers
+    cur = None
+    for r in rows:
+        if r.path != cur:
+            cur = r.path
+            parts.append(f"\n\n=== {r.title} ===\n")
+        parts.append(r.text)
+    return "".join(parts)[:limit].strip()
 
 
 # ── authored-doc indexing (debounced) ─────────────────────────────────────────
@@ -318,7 +748,7 @@ async def list_sources() -> list[dict]:
         return [r.model_dump() for r in rows]
 
 
-async def add_source_path(path_str: str) -> dict:
+async def add_source_path(app: Any, path_str: str) -> dict:
     """Index a local file or folder by path (ingestion runs in the background)."""
     p = Path((path_str or "").strip().strip('"'))
     if not p.exists():
@@ -329,11 +759,11 @@ async def add_source_path(path_str: str) -> dict:
         await db.commit()
         await db.refresh(src)
         sid = src.id
-    _spawn(_ingest_source(sid, p))
+    _spawn(_ingest_source(app, sid, p))
     return {"id": sid, "name": p.name, "status": "indexing"}
 
 
-async def add_uploaded_files(files: list[Any]) -> list[dict]:
+async def add_uploaded_files(app: Any, files: list[Any]) -> list[dict]:
     """Stream each uploaded file to BLOBS_DIR (bounded memory + per-file cap), then ingest."""
     out: list[dict] = []
     for f in files:
@@ -382,17 +812,53 @@ async def add_uploaded_files(files: list[Any]) -> list[dict]:
                 src.blob_path = str(dest)
                 db.add(src)
                 await db.commit()
-        _spawn(_ingest_source(sid, dest))
+        _spawn(_ingest_source(app, sid, dest))
         out.append({"id": sid, "name": safe, "status": "indexing"})
     return out
 
 
-async def _ingest_source(source_id: str, root: Path) -> None:
+async def _ocr_file(app: Any, path: Path) -> str:
+    """OCR one image file with the local vision model (also describes text-free images)."""
+    try:
+        from gild.modules.vision.backend import service as vision
+
+        data = await run_in_threadpool(path.read_bytes)
+        return await vision.ocr_image(app, base64.b64encode(data).decode(), describe_fallback=True)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("image OCR failed for %s: %s", path.name, exc)
+        return ""
+
+
+async def _ocr_pdf(app: Any, path: Path) -> str:
+    """OCR a scanned PDF: render its pages and read each with the local vision model."""
+    try:
+        from gild.modules.vision.backend import service as vision
+
+        pages = await run_in_threadpool(ingest.render_pdf_pages, path)
+        parts: list[str] = []
+        for i, png in enumerate(pages, 1):
+            txt = await vision.ocr_image(app, base64.b64encode(png).decode(), describe_fallback=False)
+            if txt:
+                parts.append(f"[Page {i}]\n{txt}")
+        return "\n\n".join(parts)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("pdf OCR failed for %s: %s", path.name, exc)
+        return ""
+
+
+async def _ingest_source(app: Any, source_id: str, root: Path) -> None:
     try:
         files = await run_in_threadpool(ingest.walk_files, root)
         total_chunks = 0
+        ocr_used = False  # whether any file needed the local vision model (image / scanned PDF)
         for f in files:
             text = await run_in_threadpool(ingest.extract_text, f)
+            if ingest.is_image(f):
+                ocr_used = True
+                text = await _ocr_file(app, f)
+            elif f.suffix.lower() in ingest.PDF_EXTS and not (text or "").strip():
+                ocr_used = True
+                text = await _ocr_pdf(app, f)
             pieces = ingest.chunk_text(text)
             if not pieces:
                 continue
@@ -411,6 +877,16 @@ async def _ingest_source(source_id: str, root: Path) -> None:
                 src.status = "ready"
                 src.file_count = len(files)
                 src.chunk_count = total_chunks
+                if not files:
+                    src.note = "no supported file types found here"
+                elif total_chunks == 0:
+                    src.note = (
+                        "couldn't read it — install a local vision model (Get Models) to OCR scanned files & images"
+                        if ocr_used
+                        else "no readable text found (empty or unsupported content?)"
+                    )
+                elif ocr_used:
+                    src.note = "read with the local vision model (OCR)"
                 db.add(src)
                 await db.commit()
     except Exception as exc:  # noqa: BLE001

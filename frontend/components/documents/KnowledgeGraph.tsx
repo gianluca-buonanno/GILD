@@ -2,34 +2,38 @@
 
 import { useEffect, useRef } from "react";
 
-import type { GraphLink, GraphNode } from "@/lib/notes/links";
+import type { GraphLink, GraphNode } from "@/lib/documents/graph";
 
 type P = { x: number; y: number; vx: number; vy: number };
 
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
-  const v = (n: string, f: string) => (cs.getPropertyValue(n).trim() || f);
+  const v = (n: string, f: string) => cs.getPropertyValue(n).trim() || f;
   return {
     accent: v("--accent", "#8b7cff"),
     accent2: v("--accent-2", "#b06cff"),
     stroke: v("--glass-stroke", "rgba(150,150,200,0.3)"),
     text: v("--text-primary", "#eee"),
     sub: v("--text-secondary", "#9aa"),
+    warn: v("--warn", "#e0a44a"),
   };
 }
 
-/** Force-directed knowledge graph. Nodes = notes (sized by connection count → hubs), edges = links.
- *  Drag a node to move it, drag the background to pan, scroll to zoom, click a node to open it. */
-export function NotesGraph({
+/** Force-directed knowledge graph over the whole Workspace. Nodes = docs / concept-maps / files /
+ *  not-yet-created ghosts, sized by connection count (hubs stand out) and colored by kind. Drag a
+ *  node to move it, drag the background to pan, scroll to zoom, click a node to open it. */
+export function KnowledgeGraph({
   nodes,
   links,
   activeId,
   onOpen,
+  emptyHint = "Nothing to map yet — write docs and link them with [[wikilinks]].",
 }: {
   nodes: GraphNode[];
   links: GraphLink[];
   activeId: string | null;
   onOpen: (id: string) => void;
+  emptyHint?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const nodesRef = useRef(nodes);
@@ -180,6 +184,8 @@ export function NotesGraph({
 
     let frame = 0;
     let colors = readColors();
+    const colorFor = (n: GraphNode) =>
+      n.kind === "map" ? colors.accent2 : n.kind === "source" ? colors.warn : colors.accent;
     const draw = () => {
       const cam = camRef.current;
       const ns = nodesRef.current;
@@ -219,7 +225,7 @@ export function NotesGraph({
       ctx.globalAlpha = 1;
 
       // nodes + labels
-      const showAll = ns.length <= 50;
+      const showAll = ns.length <= 60;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       for (const n of ns) {
@@ -239,12 +245,30 @@ export function NotesGraph({
           ctx.setLineDash([]);
         } else {
           ctx.beginPath();
-          ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-          ctx.fillStyle = n.id === hover ? colors.accent2 : colors.accent;
+          if (n.kind === "map") {
+            // diamond for concept maps so they read as a different type at a glance
+            ctx.moveTo(s.x, s.y - r * 1.25);
+            ctx.lineTo(s.x + r * 1.25, s.y);
+            ctx.lineTo(s.x, s.y + r * 1.25);
+            ctx.lineTo(s.x - r * 1.25, s.y);
+            ctx.closePath();
+          } else if (n.kind === "source") {
+            ctx.rect(s.x - r, s.y - r, r * 2, r * 2); // square for imported files
+          } else {
+            ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = n.id === hover ? colors.accent2 : colorFor(n);
           ctx.fill();
+          if (n.pinned) {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, r + 2, 0, Math.PI * 2);
+            ctx.strokeStyle = colors.warn;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
           if (n.id === active) {
             ctx.beginPath();
-            ctx.arc(s.x, s.y, r + 3, 0, Math.PI * 2);
+            ctx.arc(s.x, s.y, r + 3.5, 0, Math.PI * 2);
             ctx.strokeStyle = colors.text;
             ctx.lineWidth = 1.8;
             ctx.stroke();
@@ -350,7 +374,6 @@ export function NotesGraph({
       const cam = camRef.current;
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       const ns = Math.max(0.15, Math.min(4, cam.scale * factor));
-      // zoom toward cursor
       cam.x = mx - ((mx - cam.x) * ns) / cam.scale;
       cam.y = my - ((my - cam.y) * ns) / cam.scale;
       cam.scale = ns;
@@ -376,8 +399,13 @@ export function NotesGraph({
   return (
     <div className="relative h-full w-full">
       <canvas ref={canvasRef} className="h-full w-full" style={{ touchAction: "none", cursor: "grab" }} />
-      <div className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-ink-soft/70">
-        drag to pan · scroll to zoom · click a node to open
+      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col gap-1 text-[11px] text-ink-soft/70">
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--accent)" }} /> doc</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45" style={{ background: "var(--accent-2)" }} /> map</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5" style={{ background: "var(--warn)" }} /> file</span>
+        </div>
+        <span>drag to pan · scroll to zoom · click a node to open</span>
       </div>
       <button
         onClick={() => {
@@ -390,8 +418,8 @@ export function NotesGraph({
         Recenter
       </button>
       {nodes.length === 0 && (
-        <div className="absolute inset-0 grid place-items-center text-sm text-ink-soft">
-          No notes yet — create some and link them with [[wikilinks]].
+        <div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-ink-soft">
+          {emptyHint}
         </div>
       )}
     </div>

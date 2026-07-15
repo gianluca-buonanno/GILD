@@ -7,7 +7,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Eye, Send, Stop } from "@/components/icons";
 import { PanelHeader } from "@/components/shell/PanelHeader";
-import { getJSON } from "@/lib/api";
+import { getJSON, postJSON } from "@/lib/api";
 import {
   captureScreenFrame,
   cropRegion,
@@ -45,10 +45,23 @@ export function ScreenSagePanel() {
     queryFn: () => getJSON<VModel[]>("/api/m/vision/models"),
     refetchInterval: 15000,
   });
+  const { data: pref } = useQuery({
+    queryKey: ["vision-preference"],
+    queryFn: () => getJSON<{ model: string | null }>("/api/m/vision/preference"),
+  });
 
+  // Initialise from the shared preference (used by Documents OCR too), else the strongest installed.
   useEffect(() => {
-    if (!model && models.length) setModel(models[0].id);
-  }, [models, model]);
+    if (model || models.length === 0) return;
+    if (pref?.model && models.some((m) => m.id === pref.model)) setModel(pref.model);
+    else setModel(models[0].id);
+  }, [models, pref, model]);
+
+  // Persist the choice so Screen Sage AND Documents OCR share one vision model.
+  const chooseModel = (id: string) => {
+    setModel(id);
+    void postJSON("/api/m/vision/preference", { model: id }).catch(() => {});
+  };
 
   const hasVision = models.length > 0;
 
@@ -154,8 +167,8 @@ export function ScreenSagePanel() {
               {capErr && <div className="mt-3 text-[12px] text-[var(--danger)]">{capErr}</div>}
               {!hasVision && (
                 <div className="mt-4 rounded-xl border border-[var(--glass-stroke)] p-3 text-[12px] text-ink-soft">
-                  No vision model installed yet. Open <span className="text-ink">System → Get Models</span> and pull one
-                  like <span className="text-ink">moondream</span> (tiny) or <span className="text-ink">qwen2.5-vl</span> (sharper).
+                  No vision model installed yet. Open <span className="text-ink">System → Get Models</span> and pull
+                  <span className="text-ink"> qwen2.5-vl</span> — the best local OCR (it also powers Documents OCR).
                 </div>
               )}
             </div>
@@ -186,8 +199,9 @@ export function ScreenSagePanel() {
                 {hasVision ? (
                   <select
                     aria-label="Vision model"
+                    title="Vision model — shared with Documents OCR"
                     value={model ?? ""}
-                    onChange={(e) => setModel(e.target.value)}
+                    onChange={(e) => chooseModel(e.target.value)}
                     className="rounded-lg border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-ink outline-none"
                     style={{ background: "var(--glass-fill-strong)" }}
                   >

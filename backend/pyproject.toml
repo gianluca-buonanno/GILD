@@ -24,6 +24,15 @@ dependencies = [
     "fastembed>=0.4",
     "mcp>=1.2",
     "pypdf>=4.0",
+    "pymupdf>=1.24",        # PDF text + page rendering (for OCR of scanned PDFs)
+    # Document ingestion for RAG — a wide variety of local file types:
+    "python-docx>=1.1",     # .docx (Word)
+    "openpyxl>=3.1",        # .xlsx (Excel)
+    "python-pptx>=0.6.23",  # .pptx (PowerPoint)
+    "striprtf>=0.0.26",     # .rtf
+    "ebooklib>=0.18",       # .epub
+    "odfpy>=1.4",           # .odt / .ods / .odp (OpenDocument)
+    "faster-whisper>=1.1",  # local speech-to-text (Voice module) — on-device, no cloud
 ]
 
 # Per-phase deps are added as phases land (kept out of Phase 1 for a fast, robust install):

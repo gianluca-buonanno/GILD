@@ -26,12 +26,12 @@ _FROZEN_MODULE_IDS = (
     "cookbook",
     "documents",
     "memory",
-    "notes",
     "research",
     "skills",
     "system",
     "tasks",
     "vision",
+    "voice",
 )
 
 

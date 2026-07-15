@@ -256,6 +256,28 @@ export const System = (p: IconProps) => (
   </Svg>
 );
 
+export const Mic = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="9" y="2.5" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0" />
+    <path d="M12 18v3M8.5 21h7" />
+  </Svg>
+);
+
+export const Speaker = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 9v6h4l5 4V5L8 9H4z" />
+    <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />
+  </Svg>
+);
+
+export const SpeakerOff = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 9v6h4l5 4V5L8 9H4z" />
+    <path d="M17 10l4 4M21 10l-4 4" />
+  </Svg>
+);
+
 const MAP: Record<string, (p: IconProps) => ReactElement> = {
   chat: ChatIcon,
   system: System,
@@ -268,6 +290,7 @@ const MAP: Record<string, (p: IconProps) => ReactElement> = {
   tasks: Tasks,
   research: Research,
   library: Library,
+  mic: Mic,
   eye: Eye,
   calendar: Calendar,
   email: Email,

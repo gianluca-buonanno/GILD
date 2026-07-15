@@ -144,5 +144,20 @@
     "tags": ["vision", "chat"],
     "role": "vision",
     "blurb": "See images and PDFs. Fits on the GPU for local multimodal chat."
+  },
+  {
+    "id": "qwen2.5vl:7b",
+    "name": "Qwen2.5-VL 7B",
+    "family": "qwen2vl",
+    "params_b": 8.3,
+    "quant": "q4_k_m",
+    "n_layers": 28,
+    "n_kv_heads": 4,
+    "head_dim": 128,
+    "ctx": 32768,
+    "download_gb": 6.0,
+    "tags": ["vision", "chat", "ocr"],
+    "role": "vision",
+    "blurb": "Best local OCR + document vision. Reads scanned PDFs and images accurately — recommended for Screen Sage & Documents OCR."
   }
 ]

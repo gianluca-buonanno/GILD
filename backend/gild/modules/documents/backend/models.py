@@ -21,8 +21,13 @@ class Document(IDModel, table=True):
     __tablename__ = "documents"
 
     title: str = "Untitled"
-    kind: str = "markdown"  # markdown | html | csv | text
+    kind: str = "markdown"  # markdown | html | csv | text | map  (a "note" is just a markdown doc)
     content: str = ""
+    # Note-like properties, universal to every authored doc since Notes was folded in here:
+    pinned: bool = False
+    remind_at: str | None = Field(default=None, index=True)  # ISO-8601 UTC; fires a notification
+    channel: str = "browser"  # browser | browser,ntfy | ...
+    reminded: bool = False
 
 
 class DocumentVersion(IDModel, table=True):

@@ -963,6 +963,18 @@ body::before {
   border-radius: 8px;
 }
 
+/* Search/filter pills: the leading icon is a sibling of the <input>, so a ring on the input alone
+   excludes it. Put the ring on the whole field (focus-within) and let the container own it. This
+   also fires for mouse focus (not just :focus-visible) since these are text fields. */
+.field-ring:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.field-ring :focus,
+.field-ring :focus-visible {
+  outline: none;
+}
+
 /* Smooth micro-interactions everywhere (colors/shadow/opacity only — transforms are owned by
    Motion, so we never tween them in CSS and fight the spring). */
 button,

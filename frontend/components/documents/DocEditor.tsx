@@ -1,22 +1,48 @@
 "use client";
 
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
 import { unifiedMergeView } from "@codemirror/merge";
+import { EditorView } from "@codemirror/view";
 import { useQueryClient } from "@tanstack/react-query";
-import CodeMirror from "@uiw/react-codemirror";
-import { useEffect, useMemo, useRef, useState } from "react";
+import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { type MouseEvent as RMouseEvent, useEffect, useMemo, useRef, useState } from "react";
 
+import { Markdown } from "@/components/chat/Markdown";
 import { GlassButton } from "@/components/glass/GlassButton";
+import { Bell, Pin, Sparkles } from "@/components/icons";
 import { IconButton } from "@/components/shell/IconButton";
 import { getJSON, postJSON } from "@/lib/api";
+import { type DocLite, resolveTitle, type SourceLite } from "@/lib/documents/graph";
 import { useDocSuggest } from "@/lib/streaming/useDocSuggest";
 import { themeBase } from "@/lib/theme/themes";
 import { useChatModel } from "@/lib/useChatModel";
 import { useTheme } from "@/store/theme";
 
-type Doc = { id: string; title: string; kind: string; content: string };
+import { DocInsights } from "./DocInsights";
+import { DocTransform } from "./DocTransform";
+
+type Doc = {
+  id: string;
+  title: string;
+  kind: string;
+  content: string;
+  pinned?: boolean;
+  remind_at?: string | null;
+  channel?: string;
+  reminded?: boolean;
+};
 type Version = { id: string; note: string; created_at: string; preview: string };
+
+const WIKI = /\[\[([^\]\n]+?)\]\]/g;
+
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+const toIso = (local: string): string | null => (local ? new Date(local).toISOString() : null);
 
 function exts(kind: string) {
   if (kind === "html") return [html()];
@@ -24,9 +50,26 @@ function exts(kind: string) {
   return [];
 }
 
-/** The authored-document editor: autosave, AI "Suggest" (inline diff), and version history/revert.
+/** The authored-document editor: autosave, AI "Suggest" (optionally grounded on your other docs,
+ *  inline diff), version history/revert, and an Insights rail (outline / related / TL;DR).
  *  Self-contained given a docId. Saving a change (re)indexes the doc for search on the backend. */
-export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () => void }) {
+export function DocEditor({
+  docId,
+  docs = [],
+  sources = [],
+  onDeleted,
+  onOpenRef,
+  onOpenDoc,
+  onCreateDoc,
+}: {
+  docId: string;
+  docs?: DocLite[]; // all authored docs — powers [[wikilink]] autocomplete, backlinks & the graph
+  sources?: SourceLite[]; // imported files, linkable by title
+  onDeleted?: () => void;
+  onOpenRef?: (origin: string, refId: string, title: string, path: string) => void;
+  onOpenDoc?: (id: string) => void;
+  onCreateDoc?: (title: string) => void;
+}) {
   const qc = useQueryClient();
   const { model } = useChatModel();
   const themeId = useTheme((s) => s.themeId);
@@ -42,8 +85,42 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
   const [versions, setVersions] = useState<Version[]>([]);
   const [instruction, setInstruction] = useState("");
   const [merged, setMerged] = useState("");
+  const [showInsights, setShowInsights] = useState(false);
+  const [useKnowledge, setUseKnowledge] = useState(false);
+  const [showTransform, setShowTransform] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [showRemind, setShowRemind] = useState(false);
   const suggest = useDocSuggest();
   const saveTimer = useRef<number | null>(null);
+  const cmRef = useRef<ReactCodeMirrorRef>(null);
+
+  // The completion source reads the live docs list through a ref, so the CodeMirror extension can
+  // stay stable (recreating extensions re-inits the editor and loses cursor/undo).
+  const docsRef = useRef<DocLite[]>(docs);
+  docsRef.current = docs;
+  const wikiExt = useMemo(
+    () =>
+      autocompletion({
+        override: [
+          (ctx: CompletionContext): CompletionResult | null => {
+            const before = ctx.matchBefore(/\[\[([^\]\n]*)$/);
+            if (!before || (before.from === before.to && !ctx.explicit)) return null;
+            const typed = before.text.slice(2);
+            const q = typed.trim().toLowerCase();
+            const options: Completion[] = docsRef.current
+              .filter((d) => d.id !== docId && (d.title || "Untitled").toLowerCase().includes(q))
+              .slice(0, 8)
+              .map((d) => ({ label: d.title || "Untitled", type: "text", apply: `${d.title || "Untitled"}]]` }));
+            const exact = docsRef.current.some((d) => (d.title || "").trim().toLowerCase() === q);
+            if (q && !exact)
+              options.push({ label: typed.trim(), type: "text", detail: "new", apply: `${typed.trim()}]]` });
+            return options.length ? { from: before.from + 2, options, filter: false } : null;
+          },
+        ],
+        icons: false,
+      }),
+    [docId],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +132,8 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
         setContent(d.content ?? "");
         setTitle(d.title ?? "Untitled");
         setSaved(true);
+        setShowRemind(false);
+        setPreview(false);
         suggest.reset();
       })
       .catch((e) => {
@@ -85,6 +164,18 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
     await postJSON("/api/m/documents/update", { id: docId, content: c, title: t });
     setSaved(true);
     qc.invalidateQueries({ queryKey: ["documents"] });
+    qc.invalidateQueries({ queryKey: ["doc-graph"] }); // wikilinks/titles feed the knowledge graph
+    qc.invalidateQueries({ queryKey: ["doc-related", docId] }); // Related reflects the edited content
+  };
+
+  // Reminder / pin metadata edits (folded in from Notes) — separate from content autosave.
+  const patch = async (fields: { pinned?: boolean; remind_at?: string | null; channel?: string }) => {
+    const body: Record<string, unknown> = { id: docId, ...fields };
+    if ("remind_at" in fields) body.reset_reminder = true; // (re)arm delivery on time change
+    const d = await postJSON<Doc>("/api/m/documents/update", body);
+    setDoc((prev) => (prev ? { ...prev, ...d } : d));
+    qc.invalidateQueries({ queryKey: ["documents"] });
+    qc.invalidateQueries({ queryKey: ["doc-graph"] });
   };
 
   const onChange = (v: string) => {
@@ -122,6 +213,102 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
     setInstruction("");
   };
 
+  const scrollToPos = (pos: number) => {
+    const view = cmRef.current?.view;
+    if (!view) return;
+    const at = Math.min(pos, view.state.doc.length);
+    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start" }) });
+    view.focus();
+  };
+
+  // Turn [[wikilinks]] into clickable links in the rendered preview; existing → open, new → create.
+  const renderWikiBody = (b: string) =>
+    b.replace(WIKI, (_, inner: string) => {
+      const [target, alias] = inner.split("|").map((s) => s.trim());
+      const display = alias || target;
+      const exists = !!resolveTitle(target, docs, sources);
+      return `[${display}](${exists ? "#wiki=" : "#wiki-new="}${encodeURIComponent(target)})`;
+    });
+  const onPreviewClick = (e: RMouseEvent<HTMLDivElement>) => {
+    const a = (e.target as HTMLElement).closest("a");
+    if (!a) return;
+    const href = a.getAttribute("href") || "";
+    if (href.startsWith("#wiki=")) {
+      e.preventDefault();
+      const r = resolveTitle(decodeURIComponent(href.slice(6)), docs, sources);
+      if (r?.kind === "source") onOpenRef?.("imported", r.id, "", "");
+      else if (r) onOpenDoc?.(r.id);
+    } else if (href.startsWith("#wiki-new=")) {
+      e.preventDefault();
+      onCreateDoc?.(decodeURIComponent(href.slice(10)));
+    }
+  };
+
+  // ── rich-text formatting toolbar (applies markdown through CodeMirror) ────────
+  const wrapSel = (before: string, after = before) => {
+    const view = cmRef.current?.view;
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const inner = view.state.sliceDoc(sel.from, sel.to) || "text";
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: before + inner + after },
+      selection: { anchor: sel.from + before.length, head: sel.from + before.length + inner.length },
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
+  const prefixLines = (prefix: string, numbered = false) => {
+    const view = cmRef.current?.view;
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const first = view.state.doc.lineAt(sel.from).number;
+    const last = view.state.doc.lineAt(sel.to).number;
+    const changes = [];
+    let n = 1;
+    for (let ln = first; ln <= last; ln++) {
+      const line = view.state.doc.line(ln);
+      changes.push({ from: line.from, to: line.from, insert: numbered ? `${n++}. ` : prefix });
+    }
+    view.dispatch({ changes, scrollIntoView: true });
+    view.focus();
+  };
+  const insertWikiLink = () => {
+    const view = cmRef.current?.view;
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const inner = view.state.sliceDoc(sel.from, sel.to);
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: `[[${inner}]]` },
+      selection: { anchor: sel.from + 2 + inner.length }, // caret inside → triggers link autocomplete
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
+  const TOOLBAR: { label: string; title: string; on: () => void; cls?: string }[] = [
+    { label: "B", title: "Bold", on: () => wrapSel("**"), cls: "font-bold" },
+    { label: "I", title: "Italic", on: () => wrapSel("_"), cls: "italic" },
+    { label: "S", title: "Strikethrough", on: () => wrapSel("~~"), cls: "line-through" },
+    { label: "Title", title: "Title (H1)", on: () => prefixLines("# ") },
+    { label: "H2", title: "Heading 2", on: () => prefixLines("## ") },
+    { label: "H3", title: "Heading 3", on: () => prefixLines("### ") },
+    { label: "•", title: "Bulleted list", on: () => prefixLines("- ") },
+    { label: "1.", title: "Numbered list", on: () => prefixLines("", true) },
+    { label: "❝", title: "Quote", on: () => prefixLines("> ") },
+    { label: "</>", title: "Code", on: () => wrapSel("`") },
+    { label: "[[ ]]", title: "Link a doc", on: insertWikiLink },
+  ];
+
+  const exportMd = () => {
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    // Keep Unicode letters; strip only filesystem-reserved chars (incl. path separators).
+    a.download = `${(title || "document").replace(/[<>:"|?*]+/g, "_").split("/").join("_").split(String.fromCharCode(92)).join("_").trim() || "document"}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!doc) {
     if (loadError)
       return (
@@ -139,89 +326,216 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
-        <input
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            setSaved(false);
-            if (saveTimer.current) window.clearTimeout(saveTimer.current);
-            saveTimer.current = window.setTimeout(() => save(content, e.target.value), 800);
-          }}
-          className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink outline-none"
-        />
-        <span className="text-[11px] text-ink-soft">{saved ? "Saved" : "Saving…"}</span>
-        <span className="rounded-full px-2 py-0.5 text-[11px] text-ink" style={{ background: "var(--accent-soft)" }}>
-          {doc.kind}
-        </span>
-        <GlassButton onClick={openVersions} className="h-8 px-3 text-xs">
-          History
-        </GlassButton>
-        <IconButton onClick={del} aria-label="Delete document">
-          ✕
-        </IconButton>
-      </header>
+    <div className="relative flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-4 py-2.5">
+          <input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setSaved(false);
+              if (saveTimer.current) window.clearTimeout(saveTimer.current);
+              saveTimer.current = window.setTimeout(() => save(content, e.target.value), 800);
+            }}
+            className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink outline-none"
+          />
+          <span className="text-[11px] text-ink-soft">{saved ? "Saved" : "Saving…"}</span>
+          <span className="rounded-full px-2 py-0.5 text-[11px] text-ink" style={{ background: "var(--accent-soft)" }}>
+            {doc.kind}
+          </span>
+          <button
+            onClick={() => patch({ pinned: !doc.pinned })}
+            title={doc.pinned ? "Unpin" : "Pin to top"}
+            aria-pressed={doc.pinned}
+            className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--glass-stroke)]"
+            style={doc.pinned ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-secondary)" }}
+          >
+            <Pin size={15} />
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowRemind((v) => !v)}
+              title="Reminder"
+              aria-pressed={!!doc.remind_at}
+              className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--glass-stroke)]"
+              style={doc.remind_at ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-secondary)" }}
+            >
+              <Bell size={15} />
+            </button>
+            {showRemind && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setShowRemind(false)} />
+                <div
+                  className="absolute right-0 top-full z-40 mt-1 w-64 rounded-xl border border-[var(--glass-stroke)] p-3 shadow-[var(--shadow-soft)]"
+                  style={{ background: "var(--glass-fill-strong)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}
+                >
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">Remind me</div>
+                  <input
+                    type="datetime-local"
+                    value={toLocalInput(doc.remind_at)}
+                    onChange={(e) => patch({ remind_at: toIso(e.target.value) })}
+                    className="w-full rounded-lg border border-[var(--glass-stroke)] bg-[var(--glass-fill-strong)] px-2 py-1 text-[13px] text-ink"
+                  />
+                  {doc.remind_at && (
+                    <div className="mt-2 flex items-center gap-2 text-[12px] text-ink-soft">
+                      <select
+                        value={doc.channel || "browser"}
+                        onChange={(e) => patch({ channel: e.target.value })}
+                        className="min-w-0 flex-1 rounded-lg border border-[var(--glass-stroke)] bg-[var(--glass-fill-strong)] px-2 py-1 text-ink"
+                      >
+                        <option value="browser">Browser</option>
+                        <option value="browser,ntfy">Browser + ntfy</option>
+                      </select>
+                      <span className="shrink-0">{doc.reminded ? "fired" : "armed"}</span>
+                      <button
+                        onClick={() => patch({ remind_at: null })}
+                        className="shrink-0 text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+                      >
+                        clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+          {suggest.suggestion == null && (
+            <GlassButton onClick={() => setPreview((p) => !p)} accent={preview} className="h-8 px-3 text-xs" title="Toggle rendered preview">
+              {preview ? "Edit" : "Preview"}
+            </GlassButton>
+          )}
+          <GlassButton onClick={openVersions} className="h-8 px-3 text-xs">
+            History
+          </GlassButton>
+          <GlassButton
+            onClick={() => setShowInsights((v) => !v)}
+            accent={showInsights}
+            className="h-8 gap-1 px-3 text-xs"
+            title="Outline, related docs & TL;DR"
+          >
+            <Sparkles size={14} /> Insights
+          </GlassButton>
+          <GlassButton onClick={() => setShowTransform(true)} className="h-8 px-3 text-xs" title="Flashcards, action items, or a mind-map">
+            Transform
+          </GlassButton>
+          <GlassButton onClick={exportMd} className="h-8 px-3 text-xs" title="Download as Markdown">
+            Export
+          </GlassButton>
+          <IconButton onClick={del} aria-label="Delete document">
+            ✕
+          </IconButton>
+        </header>
 
-      {suggest.suggestion == null ? (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <CodeMirror value={content} theme={cmTheme} height="100%" extensions={exts(doc.kind)} onChange={onChange} />
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-3 py-1.5">
-            <span className="text-[11px] font-semibold uppercase text-accent">
-              {suggest.suggesting ? "Generating revision…" : "Review changes"}
-            </span>
-            {!suggest.suggesting && (
-              <span className="text-[11px] text-ink-soft">
-                Accept or reject each change inline (or edit), then Accept to save.
+        {suggest.suggestion == null && !preview && (
+          <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--glass-stroke)] px-3 py-1.5">
+            {TOOLBAR.map((b) => (
+              <button
+                key={b.label}
+                onClick={b.on}
+                title={b.title}
+                className={`rounded-md px-2 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${b.cls ?? ""}`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {suggest.suggestion == null ? (
+          preview ? (
+            <div className="notes-preview min-h-0 flex-1 overflow-auto px-6 py-4 text-[15px] leading-relaxed text-ink" onClick={onPreviewClick}>
+              {content.trim() ? <Markdown content={renderWikiBody(content)} /> : <span className="text-ink-soft">Nothing to preview yet.</span>}
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <CodeMirror ref={cmRef} value={content} theme={cmTheme} height="100%" extensions={[...exts(doc.kind), wikiExt]} onChange={onChange} />
+            </div>
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-3 py-1.5">
+              <span className="text-[11px] font-semibold uppercase text-accent">
+                {suggest.suggesting ? "Generating revision…" : "Review changes"}
               </span>
-            )}
+              {suggest.sources.length > 0 ? (
+                <span className="text-[11px] text-ink-soft">
+                  Grounded on {suggest.sources.map((s) => s.title).join(", ")}
+                </span>
+              ) : (
+                !suggest.suggesting && (
+                  <span className="text-[11px] text-ink-soft">
+                    Accept or reject each change inline (or edit), then Accept to save.
+                  </span>
+                )
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto bg-[var(--glass-fill-strong)]">
+              {suggest.suggesting ? (
+                <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={exts(doc.kind)} editable={false} />
+              ) : (
+                <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={mergeExts} onChange={setMerged} />
+              )}
+            </div>
+            <div className="flex items-center gap-2 border-t border-[var(--glass-stroke)] p-2">
+              {suggest.error && <span className="text-xs" style={{ color: "var(--danger)" }}>{suggest.error}</span>}
+              <div className="ml-auto flex gap-2">
+                <GlassButton onClick={() => suggest.reset()} className="h-8 px-3 text-xs">
+                  Discard
+                </GlassButton>
+                <GlassButton accent onClick={acceptSuggestion} disabled={suggest.suggesting} className="h-8 px-3 text-xs">
+                  Accept
+                </GlassButton>
+              </div>
+            </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto bg-[var(--glass-fill-strong)]">
-            {suggest.suggesting ? (
-              <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={exts(doc.kind)} editable={false} />
-            ) : (
-              <CodeMirror value={suggest.suggestion} theme={cmTheme} height="100%" extensions={mergeExts} onChange={setMerged} />
-            )}
-          </div>
-          <div className="flex items-center gap-2 border-t border-[var(--glass-stroke)] p-2">
-            {suggest.error && <span className="text-xs" style={{ color: "var(--danger)" }}>{suggest.error}</span>}
-            <div className="ml-auto flex gap-2">
-              <GlassButton onClick={() => suggest.reset()} className="h-8 px-3 text-xs">
-                Discard
-              </GlassButton>
-              <GlassButton accent onClick={acceptSuggestion} disabled={suggest.suggesting} className="h-8 px-3 text-xs">
-                Accept
+        )}
+
+        {suggest.suggestion == null && (
+          <div className="border-t border-[var(--glass-stroke)] p-3">
+            <div className="tile flex items-center gap-2 p-2">
+              <input
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && instruction.trim()) suggest.run(docId, instruction, model, useKnowledge);
+                }}
+                placeholder="Ask AI to edit this document (e.g. 'summarize my notes on X')…"
+                className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-[14px] text-ink outline-none placeholder:text-ink-soft/60"
+              />
+              <button
+                onClick={() => setUseKnowledge((v) => !v)}
+                title="Ground the edit on excerpts from your other documents (cited)"
+                className="h-8 shrink-0 rounded-lg border border-[var(--glass-stroke)] px-2.5 text-[12px]"
+                style={useKnowledge ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-secondary)" }}
+              >
+                Use my docs
+              </button>
+              <GlassButton
+                accent
+                disabled={!instruction.trim() || suggest.suggesting}
+                onClick={() => suggest.run(docId, instruction, model, useKnowledge)}
+                className="h-9 px-4 text-sm"
+              >
+                {suggest.suggesting ? "Thinking…" : "Suggest"}
               </GlassButton>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {suggest.suggestion == null && (
-        <div className="border-t border-[var(--glass-stroke)] p-3">
-          <div className="tile flex items-center gap-2 p-2">
-            <input
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && instruction.trim()) suggest.run(docId, instruction, model);
-              }}
-              placeholder="Ask AI to edit this document (e.g. 'tighten the intro')…"
-              className="flex-1 bg-transparent px-3 py-1.5 text-[14px] text-ink outline-none placeholder:text-ink-soft/60"
-            />
-            <GlassButton
-              accent
-              disabled={!instruction.trim() || suggest.suggesting}
-              onClick={() => suggest.run(docId, instruction, model)}
-              className="h-9 px-4 text-sm"
-            >
-              {suggest.suggesting ? "Thinking…" : "Suggest"}
-            </GlassButton>
-          </div>
-        </div>
+      {showInsights && (
+        <DocInsights
+          docId={docId}
+          title={title}
+          content={content}
+          docs={docs}
+          sources={sources}
+          // The scrollable editor is unmounted during suggestion review or rendered preview — disable jump then.
+          onScrollTo={suggest.suggestion == null && !preview ? scrollToPos : undefined}
+          onOpenRef={(o, r, t, p) => onOpenRef?.(o, r, t, p)}
+          onOpenDoc={(id) => onOpenDoc?.(id)}
+          onCreateDoc={(t) => onCreateDoc?.(t)}
+        />
       )}
 
       {showVersions && (
@@ -255,6 +569,10 @@ export function DocEditor({ docId, onDeleted }: { docId: string; onDeleted?: () 
             ))}
           </div>
         </div>
+      )}
+
+      {showTransform && (
+        <DocTransform docId={docId} docTitle={title || "Untitled"} onClose={() => setShowTransform(false)} />
       )}
     </div>
   );

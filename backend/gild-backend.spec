@@ -16,6 +16,8 @@ binaries = []
 hiddenimports = []
 
 # Heavy / native packages — grab code + data files + DLLs wholesale so nothing is missed.
+# Document extractors (docx/pptx/lxml) are lazily imported inside functions, so PyInstaller can't
+# see them from static analysis — collect them explicitly (docx/pptx also ship template data files).
 for _pkg in (
     "onnxruntime",
     "fastembed",
@@ -25,6 +27,14 @@ for _pkg in (
     "numpy",
     "tokenizers",
     "huggingface_hub",
+    "docx",   # python-docx
+    "pptx",   # python-pptx
+    "lxml",   # native XML — used by docx/pptx/ebooklib
+    "fitz",   # PyMuPDF — native PDF text + page rendering (OCR)
+    "pymupdf",
+    "faster_whisper",  # local speech-to-text (Voice) — ships model config data files
+    "ctranslate2",     # native inference backend for faster-whisper (DLLs)
+    "av",              # PyAV — faster-whisper's audio decoder (bundles ffmpeg libs)
 ):
     try:
         _d, _b, _h = collect_all(_pkg)
@@ -34,8 +44,12 @@ for _pkg in (
     except Exception as exc:  # a package may be absent; the app degrades gracefully
         print(f"[spec] collect_all({_pkg}) skipped: {exc}")
 
-# Dynamically-imported pure-Python packages (module loader, uvicorn runners, scheduler, dialects).
-for _pkg in ("gild", "uvicorn", "apscheduler", "sqlalchemy.dialects", "mcp"):
+# Dynamically-imported pure-Python packages (module loader, uvicorn runners, scheduler, dialects,
+# and the lazily-imported document extractors).
+for _pkg in (
+    "gild", "uvicorn", "apscheduler", "sqlalchemy.dialects", "mcp",
+    "openpyxl", "odf", "ebooklib", "striprtf",
+):
     try:
         hiddenimports += collect_submodules(_pkg)
     except Exception as exc:
