@@ -1,15 +1,18 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Research as ResearchIcon, Send, Stop } from "@/components/icons";
+import { Plus, Research as ResearchIcon, Send, Stop } from "@/components/icons";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { getJSON } from "@/lib/api";
 import { useResearch } from "@/lib/streaming/useResearch";
+import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 
 type RunMeta = { id: string; query: string; status: string; created_at: string };
 type FullRun = { run: { query: string; status: string; report: string }; steps: { kind: string; title: string; detail: string }[] };
@@ -18,12 +21,30 @@ export function ResearchPanel() {
   const qc = useQueryClient();
   const { data: runs = [], isLoading } = useQuery({ queryKey: ["research-runs"], queryFn: () => getJSON<RunMeta[]>("/api/m/research/list") });
   const r = useResearch();
+  const speech = useSpeech();
   const [query, setQuery] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  useAutoSpeak(r.report, r.running, speech);
 
   const start = async () => {
-    if (!query.trim() || r.running) return;
-    await r.run(query);
+    const q = query.trim();
+    if (!q || r.running) return;
+    setLastQuery(q);
+    await r.run(q);
     qc.invalidateQueries({ queryKey: ["research-runs"] });
+  };
+  const regenerate = async () => {
+    if (!lastQuery || r.running) return;
+    await r.run(lastQuery);
+    qc.invalidateQueries({ queryKey: ["research-runs"] });
+  };
+  const newResearch = () => {
+    speech.cancel();
+    r.setReport("");
+    r.setSteps([]);
+    setQuery("");
+    taRef.current?.focus();
   };
 
   const openRun = async (run: RunMeta) => {
@@ -109,8 +130,29 @@ export function ResearchPanel() {
         </div>
 
         <div className="border-t border-[var(--glass-stroke)] p-3">
+          {(r.report || speech.supported) && !r.running && (
+            <ChatActions className="mb-2">
+              {r.report && lastQuery && (
+                <ActionPill onClick={regenerate} title="Run this research again">
+                  ↻ Regenerate
+                </ActionPill>
+              )}
+              {r.report && (
+                <ActionPill onClick={() => taRef.current?.focus()} title="Ask a follow-up question">
+                  ↳ Follow up
+                </ActionPill>
+              )}
+              {(r.report || r.steps.length > 0) && (
+                <ActionPill onClick={newResearch} title="Clear and start a new research">
+                  <Plus size={13} /> New research
+                </ActionPill>
+              )}
+              <SpeakToggle speech={speech} />
+            </ChatActions>
+          )}
           <div className="tile flex items-end gap-2 p-2">
             <textarea
+              ref={taRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -123,6 +165,7 @@ export function ResearchPanel() {
               placeholder="Research a question…"
               className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
             />
+            <MicButton onText={(t) => setQuery((p) => (p ? `${p} ${t}` : t))} />
             {r.running ? (
               <GlassButton accent onClick={r.stop} aria-label="Stop"><Stop /></GlassButton>
             ) : (

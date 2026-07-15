@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Tasks as TasksIcon } from "@/components/icons";
@@ -63,6 +64,7 @@ export function TasksPanel() {
               placeholder="Add a to-do…"
               className="flex-1 bg-transparent px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-soft/60"
             />
+            <MicButton size={9} onText={(t) => setTodoText((p) => (p ? `${p} ${t}` : t))} />
             <GlassButton accent onClick={addTodo} className="h-8 px-3 text-xs">Add</GlassButton>
           </div>
           {todos.map((t) => (

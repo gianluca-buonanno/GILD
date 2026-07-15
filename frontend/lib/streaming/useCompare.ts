@@ -70,9 +70,15 @@ export function useCompare() {
   );
 
   const stop = useCallback(() => abortRefs.current.forEach((c) => c.abort()), []);
+  const reset = useCallback(() => {
+    abortRefs.current.forEach((c) => c.abort());
+    setColumns([]);
+    setWinner(null);
+    setRevealed(false);
+  }, []);
 
   // Abort all fan-out streams if the panel unmounts (e.g. switching tabs).
   useEffect(() => () => abortRefs.current.forEach((c) => c.abort()), []);
 
-  return { columns, running, revealed, winner, setRevealed, setWinner, run, stop };
+  return { columns, running, revealed, winner, setRevealed, setWinner, run, stop, reset };
 }

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Dots, Memory as MemoryIcon, Pencil, Pin, Plus, Research as SearchIcon } from "@/components/icons";
@@ -318,6 +319,7 @@ export function MemoryPanel() {
             placeholder="Add something for GILD to remember…"
             className="max-h-32 flex-1 resize-none bg-transparent px-3 py-2 text-[14px] text-ink outline-none placeholder:text-ink-soft/60"
           />
+          <MicButton size={9} onText={(t) => setText((p) => (p ? `${p} ${t}` : t))} />
           <GlassButton accent onClick={add} disabled={!text.trim()} aria-label="Add memory" className="h-9 gap-1 px-3 text-sm">
             <Plus size={16} /> Add
           </GlassButton>

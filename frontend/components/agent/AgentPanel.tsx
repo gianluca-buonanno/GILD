@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Agent as AgentIcon, Plus, Send, Stop } from "@/components/icons";
@@ -10,6 +12,7 @@ import { PanelHeader } from "@/components/shell/PanelHeader";
 import { type AgentRunMeta, useAgentRuns } from "@/lib/agent/useAgentRuns";
 import { type Step, type ToolStep, type Vitals, useAgentRun } from "@/lib/agent/useAgentRun";
 import { useChatModel } from "@/lib/useChatModel";
+import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 
 const EXAMPLES = [
   "Search the web for today's top AI news and summarize the 3 biggest stories",
@@ -200,6 +203,16 @@ export function AgentPanel() {
   const [mode, setMode] = useState<"auto" | "steer" | "new">("auto");
   const [submitErr, setSubmitErr] = useState<string | null>(null);
   const run = useAgentRun(selectedId);
+  const speech = useSpeech();
+  // The agent's "answer" is its most recent spoken (text) step; read it aloud when Speak is on.
+  const answerText = useMemo(() => {
+    for (let i = run.steps.length - 1; i >= 0; i--) {
+      const s = run.steps[i];
+      if (s.kind === "text") return s.text;
+    }
+    return "";
+  }, [run.steps]);
+  useAutoSpeak(answerText, run.live, speech);
 
   // Guards against the poll clobbering an intentional selection:
   const pendingRef = useRef<string | null>(null); // a just-created run the poll hasn't seen yet
@@ -475,19 +488,21 @@ export function AgentPanel() {
               {submitErr}
             </div>
           )}
-          {sel && (
-            <div className="mb-2 flex items-center gap-1.5 text-[11.5px]">
-              {active ? (
-                <>
-                  <ModeChip on={effectiveMode === "steer"} onClick={() => setMode("auto")} label="↪ Steer this run" />
-                  <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ Queue new task" />
-                </>
-              ) : (
-                <>
-                  <ModeChip on={effectiveMode === "followup"} onClick={() => setMode("auto")} label="↳ Follow up" />
-                  <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ New task" />
-                </>
-              )}
+          {(sel || speech.supported) && (
+            <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 text-[11.5px]">
+              {sel &&
+                (active ? (
+                  <>
+                    <ModeChip on={effectiveMode === "steer"} onClick={() => setMode("auto")} label="↪ Steer this run" />
+                    <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ Queue new task" />
+                  </>
+                ) : (
+                  <>
+                    <ModeChip on={effectiveMode === "followup"} onClick={() => setMode("auto")} label="↳ Follow up" />
+                    <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ New task" />
+                  </>
+                ))}
+              <SpeakToggle speech={speech} />
             </div>
           )}
           <div className="tile flex items-end gap-2 p-2">
@@ -510,6 +525,7 @@ export function AgentPanel() {
               }
               className="max-h-40 min-h-[38px] flex-1 resize-none bg-transparent px-3 py-2 text-[14.5px] text-ink outline-none placeholder:text-ink-soft/60"
             />
+            <MicButton onText={(t) => setInput((p) => (p ? `${p} ${t}` : t))} />
             {sel?.status === "running" && (
               <GlassButton onClick={run.cancel} aria-label="Stop run" title="Stop this run (server-side)">
                 <Stop />

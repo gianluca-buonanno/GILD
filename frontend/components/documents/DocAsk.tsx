@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { Research as SearchIcon, Send, Stop } from "@/components/icons";
+import { Plus, Research as SearchIcon, Send, Stop } from "@/components/icons";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { useDocAsk, type AskSource } from "@/lib/streaming/useDocAsk";
+import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 
 function OriginPill({ origin }: { origin: string }) {
   const authored = origin === "authored";
@@ -23,9 +26,23 @@ function OriginPill({ origin }: { origin: string }) {
 /** Ask a question grounded in the whole workspace; answers cite [n] sources you can click to open. */
 export function DocAsk({ onJump }: { onJump: (s: AskSource) => void }) {
   const ask = useDocAsk();
+  const speech = useSpeech();
   const [query, setQuery] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  useAutoSpeak(ask.answer, ask.asking, speech);
+
   const submit = () => {
-    if (query.trim()) ask.ask(query.trim());
+    const q = query.trim();
+    if (!q) return;
+    setLastQuery(q);
+    ask.ask(q);
+  };
+  const newQuestion = () => {
+    speech.cancel();
+    ask.reset();
+    setQuery("");
+    taRef.current?.focus();
   };
 
   return (
@@ -76,8 +93,29 @@ export function DocAsk({ onJump }: { onJump: (s: AskSource) => void }) {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
+        {(ask.answer || speech.supported) && !ask.asking && (
+          <ChatActions className="mb-2">
+            {ask.answer && lastQuery && (
+              <ActionPill onClick={() => ask.ask(lastQuery)} title="Re-ask the last question">
+                ↻ Regenerate
+              </ActionPill>
+            )}
+            {ask.answer && (
+              <ActionPill onClick={() => taRef.current?.focus()} title="Ask a follow-up question">
+                ↳ Follow up
+              </ActionPill>
+            )}
+            {ask.answer && (
+              <ActionPill onClick={newQuestion} title="Clear and start a new question">
+                <Plus size={13} /> New question
+              </ActionPill>
+            )}
+            <SpeakToggle speech={speech} />
+          </ChatActions>
+        )}
         <div className="tile flex items-end gap-2 p-2">
           <textarea
+            ref={taRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -90,6 +128,7 @@ export function DocAsk({ onJump }: { onJump: (s: AskSource) => void }) {
             placeholder="Ask your documents…"
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
+          <MicButton onText={(t) => setQuery((p) => (p ? `${p} ${t}` : t))} />
           {ask.asking ? (
             <GlassButton accent onClick={ask.stop} aria-label="Stop">
               <Stop />

@@ -10,6 +10,7 @@ import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { type MouseEvent as RMouseEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { Bell, Pin, Sparkles } from "@/components/icons";
 import { IconButton } from "@/components/shell/IconButton";
@@ -502,6 +503,7 @@ export function DocEditor({
                 placeholder="Ask AI to edit this document (e.g. 'summarize my notes on X')…"
                 className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-[14px] text-ink outline-none placeholder:text-ink-soft/60"
               />
+              <MicButton size={9} onText={(t) => setInstruction((p) => (p ? `${p} ${t}` : t))} />
               <button
                 onClick={() => setUseKnowledge((v) => !v)}
                 title="Ground the edit on excerpts from your other documents (cited)"

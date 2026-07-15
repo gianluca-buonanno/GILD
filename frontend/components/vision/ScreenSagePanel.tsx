@@ -1,13 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Eye, Send, Stop } from "@/components/icons";
+import { Eye, Plus, Send, Stop } from "@/components/icons";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { getJSON, postJSON } from "@/lib/api";
+import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 import {
   captureScreenFrame,
   cropRegion,
@@ -31,6 +34,9 @@ const MODES: { id: SageMode; label: string }[] = [
 
 export function ScreenSagePanel() {
   const sage = useScreenSage();
+  const speech = useSpeech();
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  useAutoSpeak(sage.answer, sage.busy, speech);
   const [frame, setFrame] = useState<CaptureFrame | null>(null);
   const [overlay, setOverlay] = useState(false);
   const [crop, setCrop] = useState<Crop | null>(null);
@@ -222,6 +228,7 @@ export function ScreenSagePanel() {
             {/* ask box */}
             <div className="tile flex items-end gap-2 p-2">
               <textarea
+                ref={promptRef}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
@@ -234,6 +241,7 @@ export function ScreenSagePanel() {
                 placeholder="Ask a question about this selection…"
                 className="max-h-32 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] text-ink outline-none placeholder:text-ink-soft/60"
               />
+              <MicButton size={9} onText={(t) => setPrompt((p) => (p ? `${p} ${t}` : t))} />
               {sage.busy ? (
                 <button onClick={sage.stop} className="grid h-9 w-9 place-items-center rounded-xl text-white" style={{ background: "var(--danger)" }}>
                   <Stop size={16} />
@@ -268,6 +276,31 @@ export function ScreenSagePanel() {
                   <span className="text-ink-soft">Looking…</span>
                 )}
               </div>
+            )}
+
+            {!sage.busy && (sage.answer || speech.supported) && (
+              <ChatActions>
+                {sage.answer && (
+                  <ActionPill onClick={() => run(answerMode)} title="Run this again on the current selection">
+                    ↻ Regenerate
+                  </ActionPill>
+                )}
+                {sage.answer && (
+                  <ActionPill
+                    onClick={() => {
+                      setMode("ask");
+                      promptRef.current?.focus();
+                    }}
+                    title="Ask a follow-up about this selection"
+                  >
+                    ↳ Follow up
+                  </ActionPill>
+                )}
+                <ActionPill onClick={startCapture} title="Capture a new region">
+                  <Plus size={13} /> New capture
+                </ActionPill>
+                <SpeakToggle speech={speech} />
+              </ChatActions>
             )}
           </div>
         )}

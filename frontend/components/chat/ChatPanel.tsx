@@ -6,16 +6,17 @@ import { createPortal } from "react-dom";
 
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Memory as MemoryIcon, Mic, Plus, Send, Speaker, SpeakerOff, Sparkles, Stop } from "@/components/icons";
+import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
 import { SelectionRemember } from "@/components/memory/SelectionRemember";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
-import { MicRecorder, supportsMic } from "@/lib/voice/audio";
-import { transcribeWav } from "@/lib/voice/stt";
 import { useSpeech } from "@/lib/voice/useSpeech";
+
+import { ActionPill, ChatActions, SpeakToggle } from "./ChatActions";
+import { MicButton } from "./MicButton";
 
 import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
@@ -130,70 +131,26 @@ export function ChatPanel() {
 
   // ── voice: push-to-talk mic + spoken replies (all local) ──────────────────
   const speech = useSpeech();
-  const micRef = useRef<MicRecorder | null>(null);
-  const [micOn, setMicOn] = useState(false);
-  const [micBusy, setMicBusy] = useState(false);
   const lastSpokenRef = useRef<string | null>(null);
-
-  const toggleMic = async () => {
-    if (micOn) {
-      setMicOn(false);
-      const rec = micRef.current;
-      micRef.current = null;
-      if (!rec) return;
-      const wav = rec.takeWav();
-      rec.stop();
-      if (!wav) return;
-      setMicBusy(true);
-      try {
-        const text = await transcribeWav(wav);
-        if (text) {
-          setInput((p) => (p ? `${p} ${text}` : text));
-          taRef.current?.focus();
-        }
-      } catch {
-        /* transcription is best-effort */
-      } finally {
-        setMicBusy(false);
-      }
-    } else {
-      if (!supportsMic()) return;
-      const rec = new MicRecorder();
-      try {
-        await rec.start();
-      } catch {
-        return;
-      }
-      micRef.current = rec;
-      setMicOn(true);
-    }
+  const dictate = (text: string) => {
+    setInput((p) => (p ? `${p} ${text}` : text));
+    taRef.current?.focus();
   };
 
-  const toggleSpeak = () => {
-    if (!speech.enabled) {
-      // Don't replay history — only speak replies that arrive from here on.
-      lastSpokenRef.current = messages[messages.length - 1]?.id ?? null;
-    } else {
-      speech.cancel();
-    }
-    speech.setEnabled(!speech.enabled);
-  };
-
-  // Speak each assistant reply once it finishes streaming (when "Speak" is on).
+  // Speak each assistant reply once it finishes streaming (when "Speak" is on). Toggling Speak on
+  // reads the current answer; toggling off resets so re-enabling reads it again.
   useEffect(() => {
-    if (!speech.enabled || streaming) return;
+    if (!speech.enabled) {
+      lastSpokenRef.current = null;
+      return;
+    }
+    if (streaming) return;
     const l = messages[messages.length - 1];
     if (l && l.role === "assistant" && l.id !== lastSpokenRef.current && (l.content ?? "").trim()) {
       lastSpokenRef.current = l.id;
       speech.speak(l.content);
     }
   }, [streaming, messages, speech.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    return () => {
-      micRef.current?.stop();
-    };
-  }, []);
 
   const distill = async () => {
     if (!sessionId || distilling || streaming) return;
@@ -302,22 +259,6 @@ export function ChatPanel() {
           Remember{mounted && remember ? " · on" : ""}
         </button>
         {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
-        {mounted && speech.supported && (
-          <button
-            onClick={toggleSpeak}
-            title={speech.enabled ? "Spoken replies on — GILD reads answers aloud (local voice)" : "Speak replies aloud with a local voice"}
-            aria-pressed={mounted && speech.enabled}
-            className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors"
-            style={
-              mounted && speech.enabled
-                ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" }
-                : { borderColor: "var(--glass-stroke)", color: "var(--text-secondary)" }
-            }
-          >
-            {mounted && speech.enabled ? <Speaker size={15} /> : <SpeakerOff size={15} />}
-            Speak
-          </button>
-        )}
         <GlassButton
           onClick={distill}
           disabled={!sessionId || streaming || distilling}
@@ -327,9 +268,6 @@ export function ChatPanel() {
           <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
         </GlassButton>
         <ChatHistory currentId={sessionId} onLoad={loadSession} />
-        <GlassButton onClick={newChat} className="h-8 gap-1.5 px-3 text-xs">
-          <Plus size={15} /> New chat
-        </GlassButton>
       </PanelHeader>
 
       <SelectionRemember scopeRef={scrollRef} source="chat" />
@@ -346,42 +284,6 @@ export function ChatPanel() {
               />
             ))}
           </AnimatePresence>
-        )}
-        {canRegenerate && (
-          <div className="flex justify-center">
-            <div ref={regenMenuRef} className="relative flex items-center">
-              <button
-                onClick={() => {
-                  setRegenMenu(false);
-                  regenerate();
-                }}
-                className={`border border-[var(--glass-stroke)] px-3 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${isAssistantLast ? "rounded-l-full border-r-0" : "rounded-full"}`}
-                title={
-                  isAssistantLast
-                    ? "Delete this answer and generate a new one (uses the currently selected model)"
-                    : "Retry — generate an answer for your last message"
-                }
-              >
-                {regenLabel}
-              </button>
-              {isAssistantLast && (
-                <button
-                  onClick={() => {
-                    if (regenMenu) setRegenMenu(false);
-                    else {
-                      placeRegen();
-                      setRegenMenu(true);
-                    }
-                  }}
-                  className="rounded-r-full border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
-                  title="Regenerate with a different style"
-                  aria-label="Regenerate options"
-                >
-                  ▾
-                </button>
-              )}
-            </div>
-          </div>
         )}
         {error && (
           <div className="mx-auto w-fit rounded-full bg-rose-500/15 px-4 py-2 text-sm text-rose-300">
@@ -423,6 +325,49 @@ export function ChatPanel() {
             )}
           </div>
         )}
+        {mounted && (
+          <ChatActions className="mb-2">
+            {canRegenerate && (
+              <div ref={regenMenuRef} className="relative inline-flex items-center">
+                <button
+                  onClick={() => {
+                    setRegenMenu(false);
+                    regenerate();
+                  }}
+                  className={`inline-flex items-center border border-[var(--glass-stroke)] px-3 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${isAssistantLast ? "rounded-l-full border-r-0" : "rounded-full"}`}
+                  title={isAssistantLast ? "Delete this answer and generate a new one" : "Retry — generate an answer for your last message"}
+                >
+                  {regenLabel}
+                </button>
+                {isAssistantLast && (
+                  <button
+                    onClick={() => {
+                      if (regenMenu) setRegenMenu(false);
+                      else {
+                        placeRegen();
+                        setRegenMenu(true);
+                      }
+                    }}
+                    className="rounded-r-full border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
+                    title="Regenerate with a different style"
+                    aria-label="Regenerate options"
+                  >
+                    ▾
+                  </button>
+                )}
+              </div>
+            )}
+            {isAssistantLast && !streaming && (
+              <ActionPill onClick={() => taRef.current?.focus()} title="Continue the conversation">
+                ↳ Follow up
+              </ActionPill>
+            )}
+            <ActionPill onClick={newChat} title="Start a new chat">
+              <Plus size={13} /> New chat
+            </ActionPill>
+            <SpeakToggle speech={speech} mounted={mounted} />
+          </ChatActions>
+        )}
         <div className="tile flex items-end gap-2 p-2">
           <textarea
             ref={taRef}
@@ -438,18 +383,7 @@ export function ChatPanel() {
             placeholder={streaming ? "Type the next message — Enter queues it…" : "Message GILD…"}
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
-          {mounted && supportsMic() && (
-            <GlassButton
-              onClick={toggleMic}
-              disabled={micBusy}
-              aria-label={micOn ? "Stop recording and transcribe" : "Dictate with your voice"}
-              title={micOn ? "Stop & transcribe (local)" : micBusy ? "Transcribing…" : "Push to talk — dictate locally"}
-              className="h-10 w-10 justify-center p-0"
-              style={micOn ? { background: "var(--danger)", color: "#fff", borderColor: "var(--danger)" } : undefined}
-            >
-              {micBusy ? <span className="text-[11px]">…</span> : micOn ? <Stop size={16} /> : <Mic size={17} />}
-            </GlassButton>
-          )}
+          <MicButton onText={dictate} />
           {streaming && (
             <GlassButton
               onClick={doInterject}

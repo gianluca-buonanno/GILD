@@ -71,3 +71,23 @@ export function useSpeech() {
 
   return { supported, enabled, setEnabled, toggle, speaking, speak, cancel, voices, hasLocalVoice: voices.some((v) => v.localService) };
 }
+
+export type Speech = ReturnType<typeof useSpeech>;
+
+/** Speak a single streamed answer once it finishes (when "Speak" is on). Used by the single-answer
+ *  surfaces (Workspace Ask, Screen Sage, Deep Research) — Chat drives TTS off its message list. */
+export function useAutoSpeak(text: string, active: boolean, speech: Speech) {
+  const spokenRef = useRef<string>("");
+  useEffect(() => {
+    if (!speech.enabled) {
+      spokenRef.current = ""; // re-enabling should speak the current answer fresh
+      return;
+    }
+    if (active) return; // still streaming
+    const t = (text || "").trim();
+    if (t && t !== spokenRef.current) {
+      spokenRef.current = t;
+      speech.speak(t);
+    }
+  }, [text, active, speech.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+}

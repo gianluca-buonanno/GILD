@@ -2,20 +2,27 @@
 
 import { useEffect, useState } from "react";
 
+import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
+import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Compare as CompareIcon, Send, Stop } from "@/components/icons";
+import { Compare as CompareIcon, Plus, Send, Stop } from "@/components/icons";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { cn } from "@/lib/cn";
 import { useCompare } from "@/lib/streaming/useCompare";
 import { useChatModel } from "@/lib/useChatModel";
+import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 
 export function ComparePanel() {
   const { installed } = useChatModel();
-  const { columns, running, revealed, winner, setRevealed, setWinner, run, stop } = useCompare();
+  const { columns, running, revealed, winner, setRevealed, setWinner, run, stop, reset } = useCompare();
+  const speech = useSpeech();
   const [prompt, setPrompt] = useState("");
+  const [lastPrompt, setLastPrompt] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  // With many answers side-by-side there's no single one to read — so Speak reads the model you pick.
+  useAutoSpeak(winner != null ? columns[winner]?.text ?? "" : "", running, speech);
 
   useEffect(() => {
     if (selected.length === 0 && installed.length) {
@@ -27,7 +34,17 @@ export function ComparePanel() {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const submit = () => {
     if (!prompt.trim() || selected.length < 1 || running) return;
+    setLastPrompt(prompt);
     run(prompt, selected);
+  };
+  const regenerate = () => {
+    if (!lastPrompt || selected.length < 1 || running) return;
+    run(lastPrompt, selected);
+  };
+  const newComparison = () => {
+    speech.cancel();
+    reset();
+    setPrompt("");
   };
 
   const cols = Math.min(columns.length || 1, 3);
@@ -109,6 +126,21 @@ export function ComparePanel() {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
+        {(columns.length > 0 || speech.supported) && !running && (
+          <ChatActions className="mb-2">
+            {columns.length > 0 && lastPrompt && (
+              <ActionPill onClick={regenerate} title="Run the same prompt again">
+                ↻ Regenerate
+              </ActionPill>
+            )}
+            {columns.length > 0 && (
+              <ActionPill onClick={newComparison} title="Clear and start a new comparison">
+                <Plus size={13} /> New comparison
+              </ActionPill>
+            )}
+            <SpeakToggle speech={speech} />
+          </ChatActions>
+        )}
         <div className="tile flex items-end gap-2 p-2">
           <textarea
             value={prompt}
@@ -123,6 +155,7 @@ export function ComparePanel() {
             placeholder="Prompt to compare across the selected models…"
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
+          <MicButton onText={(t) => setPrompt((p) => (p ? `${p} ${t}` : t))} />
           {running ? (
             <GlassButton accent onClick={stop} aria-label="Stop">
               <Stop />
