@@ -47,7 +47,8 @@ class OpenAICompatProvider:
     async def chat_stream(self, req: ChatRequest) -> AsyncIterator[Frame]:
         payload = {
             "model": req.model,
-            "messages": [m.model_dump() for m in req.messages],
+            # exclude_none keeps the wire clean (no `images: null` on text-only turns), matching ollama.py.
+            "messages": [m.model_dump(exclude_none=True) for m in req.messages],
             "stream": True,
             **(req.options or {}),
         }

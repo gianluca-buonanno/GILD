@@ -204,6 +204,50 @@ export const Library = (p: IconProps) => (
   </Svg>
 );
 
+export const Graph = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="6" cy="17.5" r="2.3" />
+    <circle cx="18" cy="15.5" r="2.3" />
+    <circle cx="13" cy="6" r="2.3" />
+    <path d="M7.8 16.2 11.3 8M15.8 13.7 14 8.2" />
+  </Svg>
+);
+
+export const Eye = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </Svg>
+);
+
+export const Info = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 7.6h.01" />
+  </Svg>
+);
+
+export const Pin = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 4h6M10 4v5l-2 3h8l-2-3V4M12 15v5" />
+  </Svg>
+);
+
+export const Pencil = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20l4-1L19 8l-3-3L5 16z" />
+    <path d="M14 7l3 3" />
+  </Svg>
+);
+
+export const Dots = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="5" cy="12" r="1.4" />
+    <circle cx="12" cy="12" r="1.4" />
+    <circle cx="19" cy="12" r="1.4" />
+  </Svg>
+);
+
 export const System = (p: IconProps) => (
   <Svg {...p}>
     <rect x="7" y="7" width="10" height="10" rx="1.5" />
@@ -224,6 +268,7 @@ const MAP: Record<string, (p: IconProps) => ReactElement> = {
   tasks: Tasks,
   research: Research,
   library: Library,
+  eye: Eye,
   calendar: Calendar,
   email: Email,
   sparkles: Sparkles,

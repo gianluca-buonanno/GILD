@@ -1,19 +1,23 @@
 "use client";
 
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { SelectionRemember } from "@/components/memory/SelectionRemember";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
+import { SNAPPY } from "@/lib/motion";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
 
 import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
 import { ModelPicker } from "./ModelPicker";
+import { PersonaPicker } from "./PersonaPicker";
 
 const EXAMPLE_POOL = [
   "Explain quantum entanglement simply",
@@ -75,8 +79,45 @@ function EmptyState({ onPick, examples }: { onPick: (p: string) => void; example
 
 export function ChatPanel() {
   const { model, options } = useChatModel();
-  const { messages, streaming, error, sessionId, send, stop, newChat, loadSession } = useChatStream(model, options);
+  const {
+    messages,
+    streaming,
+    error,
+    sessionId,
+    queue,
+    queuePaused,
+    personaId,
+    remember,
+    send,
+    interject,
+    removeQueued,
+    resumeQueue,
+    stop,
+    newChat,
+    loadSession,
+    regenerate,
+    setPersona,
+    setRemember,
+  } = useChatStream(model, options);
   const [input, setInput] = useState("");
+  const [regenMenu, setRegenMenu] = useState(false);
+  const regenMenuRef = useRef<HTMLDivElement>(null); // the Regenerate/▾ button group
+  const regenPopRef = useRef<HTMLDivElement>(null); // the portaled menu
+  const [regenRect, setRegenRect] = useState<{ bottom: number; left: number } | null>(null);
+  // Persisted prefs (persona/remember) only apply after mount, so the first client render matches
+  // the static-export HTML (defaults) — avoids a hydration mismatch + flash.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  // Anchor the regenerate menu ABOVE the button, centered — via a portal so it overlays cleanly.
+  const placeRegen = () => {
+    const r = regenMenuRef.current?.getBoundingClientRect();
+    if (!r) return;
+    setRegenRect({
+      bottom: window.innerHeight - r.top + 8,
+      left: Math.max(90, Math.min(r.left + r.width / 2, window.innerWidth - 90)),
+    });
+  };
   // Start with a deterministic slice (matches SSR → no hydration mismatch), then shuffle on the
   // client so each visit shows a fresh set.
   const [examples, setExamples] = useState<string[]>(() => EXAMPLE_POOL.slice(0, 4));
@@ -124,22 +165,75 @@ export function ChatPanel() {
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
   }, [input]);
 
+  // Close the regenerate-modifier menu on outside click / Escape; reposition on resize.
+  useEffect(() => {
+    if (!regenMenu) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (regenMenuRef.current?.contains(t) || regenPopRef.current?.contains(t)) return;
+      setRegenMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setRegenMenu(false);
+    const reflow = () => placeRegen();
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", reflow);
+    return () => {
+      window.removeEventListener("resize", reflow);
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [regenMenu]);
+
+  // Send always works: it streams immediately when idle, or QUEUES while an answer streams.
   const submit = () => {
     const v = input.trim();
-    if (!v || streaming) return;
+    if (!v) return;
     setInput("");
     send(v);
   };
+
+  const doInterject = () => {
+    const v = input.trim();
+    if (!v) return;
+    setInput("");
+    interject(v);
+  };
+
+  const last = messages[messages.length - 1];
+  const canRegenerate = !streaming && !!sessionId && !!last;
+  const isAssistantLast = last?.role === "assistant";
+  const regenLabel = isAssistantLast ? "↻ Regenerate" : "↻ Retry";
+  const REGEN_MODS: { key: string; label: string }[] = [
+    { key: "shorter", label: "Shorter" },
+    { key: "longer", label: "Longer" },
+    { key: "simpler", label: "Simpler" },
+    { key: "formal", label: "More formal" },
+    { key: "detail", label: "More detail" },
+  ];
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
       <PanelHeader icon={Sparkles} title="Chat" subtitle="Local · private">
         <ModelPicker />
+        <PersonaPicker value={mounted ? personaId : "persona-default"} onChange={setPersona} />
+        <button
+          onClick={() => setRemember(!remember)}
+          title="Memory-aware chat: recall relevant memories about you and learn new facts automatically"
+          className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors"
+          style={
+            mounted && remember
+              ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" }
+              : { borderColor: "var(--glass-stroke)", color: "var(--text-secondary)" }
+          }
+        >
+          Remember{mounted && remember ? " · on" : ""}
+        </button>
         {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
         <GlassButton
           onClick={distill}
           disabled={!sessionId || streaming || distilling}
-          title="Distill this chat into long-term memory"
+          title="Distill this chat into long-term memory now"
           className="h-8 gap-1.5 px-3 text-xs"
         >
           <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
@@ -150,6 +244,7 @@ export function ChatPanel() {
         </GlassButton>
       </PanelHeader>
 
+      <SelectionRemember scopeRef={scrollRef} source="chat" />
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
           <EmptyState onPick={(p) => send(p)} examples={examples} />
@@ -164,6 +259,42 @@ export function ChatPanel() {
             ))}
           </AnimatePresence>
         )}
+        {canRegenerate && (
+          <div className="flex justify-center">
+            <div ref={regenMenuRef} className="relative flex items-center">
+              <button
+                onClick={() => {
+                  setRegenMenu(false);
+                  regenerate();
+                }}
+                className={`border border-[var(--glass-stroke)] px-3 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${isAssistantLast ? "rounded-l-full border-r-0" : "rounded-full"}`}
+                title={
+                  isAssistantLast
+                    ? "Delete this answer and generate a new one (uses the currently selected model)"
+                    : "Retry — generate an answer for your last message"
+                }
+              >
+                {regenLabel}
+              </button>
+              {isAssistantLast && (
+                <button
+                  onClick={() => {
+                    if (regenMenu) setRegenMenu(false);
+                    else {
+                      placeRegen();
+                      setRegenMenu(true);
+                    }
+                  }}
+                  className="rounded-r-full border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-ink-soft transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
+                  title="Regenerate with a different style"
+                  aria-label="Regenerate options"
+                >
+                  ▾
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {error && (
           <div className="mx-auto w-fit rounded-full bg-rose-500/15 px-4 py-2 text-sm text-rose-300">
             {error}
@@ -172,6 +303,38 @@ export function ChatPanel() {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
+        {(queue.length > 0 || (queuePaused && queue.length > 0)) && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-ink-soft">Up next:</span>
+            {queue.map((q, i) => (
+              <span
+                key={q.id}
+                className="flex max-w-[260px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-ink"
+                style={{ background: "var(--accent-soft)" }}
+                title={q.text}
+              >
+                <span className="text-[10px] text-ink-soft">{i + 1}</span>
+                <span className="truncate">{q.text}</span>
+                <button
+                  onClick={() => removeQueued(q.id)}
+                  className="text-ink-soft hover:text-[var(--danger)]"
+                  aria-label="Remove from queue"
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+            {queuePaused && !streaming && (
+              <button
+                onClick={resumeQueue}
+                className="rounded-full border px-2.5 py-1 text-[12px]"
+                style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+              >
+                ▶ Resume queue
+              </button>
+            )}
+          </div>
+        )}
         <div className="tile flex items-end gap-2 p-2">
           <textarea
             ref={taRef}
@@ -184,20 +347,75 @@ export function ChatPanel() {
               }
             }}
             rows={1}
-            placeholder="Message GILD…"
+            placeholder={streaming ? "Type the next message — Enter queues it…" : "Message GILD…"}
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
-          {streaming ? (
-            <GlassButton accent onClick={stop} aria-label="Stop generating">
-              <Stop />
-            </GlassButton>
-          ) : (
-            <GlassButton accent onClick={submit} disabled={!input.trim()} aria-label="Send">
-              <Send />
+          {streaming && (
+            <GlassButton
+              onClick={doInterject}
+              disabled={!input.trim()}
+              aria-label="Interject"
+              title="Interject: stop the current answer and send this right now (the partial answer is kept)"
+              className="h-10 px-3 text-[13px]"
+            >
+              ↪ Interject
             </GlassButton>
           )}
+          {streaming && (
+            <GlassButton onClick={stop} aria-label="Stop generating" title="Stop (pauses the queue)">
+              <Stop />
+            </GlassButton>
+          )}
+          <GlassButton
+            accent
+            onClick={submit}
+            disabled={!input.trim()}
+            aria-label={streaming ? "Add to queue" : "Send"}
+            title={streaming ? "Add to queue — sends automatically after this answer" : "Send"}
+          >
+            <Send />
+          </GlassButton>
         </div>
       </div>
+
+      {/* Regenerate-modifier menu — portaled + fixed above the button so it overlays cleanly and
+          the frosted backdrop actually blurs the text behind it (readable), instead of clipping. */}
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {regenMenu && isAssistantLast && regenRect && (
+              <motion.div
+                ref={regenPopRef}
+                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={SNAPPY}
+                className="fixed z-[9999] -translate-x-1/2 rounded-xl border border-[var(--glass-stroke)] p-1 shadow-[var(--shadow-soft)]"
+                style={{
+                  bottom: regenRect.bottom,
+                  left: regenRect.left,
+                  background: "var(--glass-fill-strong)",
+                  backdropFilter: "blur(16px)",
+                  WebkitBackdropFilter: "blur(16px)",
+                }}
+              >
+                {REGEN_MODS.map((m) => (
+                  <button
+                    key={m.key}
+                    onClick={() => {
+                      setRegenMenu(false);
+                      regenerate(m.key);
+                    }}
+                    className="block w-full whitespace-nowrap rounded-lg px-3 py-1.5 text-left text-[12.5px] text-ink hover:bg-[var(--accent-soft)]"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </GlassPanel>
   );
 }

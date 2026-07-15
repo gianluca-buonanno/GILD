@@ -17,6 +17,10 @@ class NavItem(BaseModel):
     route: str
     group: str = "Workspace"
     order: int = 100
+    # True only for modules whose CORE function needs the public internet (e.g. Deep Research).
+    # The UI grays these out + blocks them when Offline mode is on. Loopback-only modules (chat,
+    # agent, compare, memory, notes, tasks, documents, system) stay fully usable offline.
+    requires_network: bool = False
 
 
 @dataclass

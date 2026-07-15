@@ -15,6 +15,8 @@ from pydantic import BaseModel
 class TokenFrame(BaseModel):
     type: Literal["token"] = "token"
     content: str
+    # Set when the token belongs to a SUBAGENT stream (the delegate call id); None = main agent.
+    agent: str | None = None
 
 
 class ToolCallFrame(BaseModel):
@@ -22,6 +24,7 @@ class ToolCallFrame(BaseModel):
     id: str
     name: str
     args: dict[str, Any] = {}
+    agent: str | None = None
 
 
 class ToolResultFrame(BaseModel):
@@ -29,6 +32,7 @@ class ToolResultFrame(BaseModel):
     id: str
     result: Any = None
     error: str | None = None
+    agent: str | None = None
 
 
 class UsageFrame(BaseModel):
@@ -46,6 +50,18 @@ class ProgressFrame(BaseModel):
     completed: int | None = None
     total: int | None = None
     percent: float | None = None
+    agent: str | None = None
+
+
+class VitalsFrame(BaseModel):
+    """Agent run telemetry: step counter + context-window budget (the live 'vitals HUD')."""
+
+    type: Literal["vitals"] = "vitals"
+    step: int = 0
+    max_steps: int = 0
+    ctx_tokens: int | None = None  # estimated/actual prompt tokens in the window
+    ctx_budget: int | None = None  # num_ctx the run is using
+    model: str | None = None
 
 
 class ApprovalRequestFrame(BaseModel):
@@ -55,12 +71,17 @@ class ApprovalRequestFrame(BaseModel):
     call_id: str
     name: str
     args: dict[str, Any] = {}
+    # Approval 2.0: a plain-English one-liner of what will happen + a coarse risk level.
+    summary: str | None = None
+    risk: str | None = None  # "low" | "medium" | "high"
+    agent: str | None = None
 
 
 class ErrorFrame(BaseModel):
     type: Literal["error"] = "error"
     message: str
     code: str | None = None
+    agent: str | None = None
 
 
 class DoneFrame(BaseModel):
@@ -76,6 +97,7 @@ Frame = (
     | ToolResultFrame
     | UsageFrame
     | ProgressFrame
+    | VitalsFrame
     | ApprovalRequestFrame
     | ErrorFrame
     | DoneFrame

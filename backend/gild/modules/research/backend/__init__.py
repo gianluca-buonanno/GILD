@@ -11,6 +11,13 @@ MANIFEST = ModuleManifest(
     id="research",
     title="Deep Research",
     router=router,
-    nav=NavItem(title="Deep Research", icon="research", route="/research", group="Workspace", order=44),
+    nav=NavItem(
+        title="Deep Research",
+        icon="research",
+        route="/research",
+        group="Workspace",
+        order=44,
+        requires_network=True,  # core pipeline gathers web sources; errors offline ("No sources gathered")
+    ),
     setup=mark_orphans,
 )

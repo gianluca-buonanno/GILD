@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from .. import redact
 from ..db.settings import set_setting
 from ..net import get_locked, get_offline, set_locked, set_offline
 from ..notify import list_unread, mark_all_read, mark_read
@@ -32,6 +33,7 @@ async def modules(request: Request) -> list[dict]:
                 "route": m.nav.route,
                 "group": m.nav.group,
                 "order": m.nav.order,
+                "requires_network": m.nav.requires_network,
             }
         )
     items.sort(key=lambda x: (x["group"], x["order"], x["title"]))
@@ -109,6 +111,37 @@ async def set_network_lock(body: LockBody) -> dict:
     set_locked(body.locked)
     await set_setting("network.locked", body.locked)
     return _network_state()
+
+
+# ── Redaction firewall (on-device PII egress shield) ──────────────────────────
+
+
+@router.get("/redact")
+async def redact_get() -> dict:
+    return {**redact.settings_dict(), "recent": redact.recent_events()}
+
+
+class RedactSettings(BaseModel):
+    enabled: bool | None = None
+    mode: str | None = None
+    detectors: dict[str, bool] | None = None
+    terms: list[str] | None = None
+
+
+@router.post("/redact")
+async def redact_set(body: RedactSettings) -> dict:
+    redact.apply_settings(body.model_dump(exclude_none=True))
+    await set_setting("redact", redact.settings_dict())
+    return {**redact.settings_dict(), "recent": redact.recent_events()}
+
+
+class RedactTestBody(BaseModel):
+    text: str
+
+
+@router.post("/redact/test")
+async def redact_test(body: RedactTestBody) -> dict:
+    return redact.test(body.text)
 
 
 # ── Notifications (reminders, scheduled-task results) ─────────────────────────

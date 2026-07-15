@@ -1,0 +1,55 @@
+{
+  "name": "gild-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GILD desktop shell (Electron) — runs the local FastAPI backend as a sidecar and renders the UI in a native window.",
+  "main": "main.js",
+  "author": "GILD",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.gild.desktop",
+    "productName": "GILD",
+    "copyright": "GILD",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "assets/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/gild-backend",
+        "to": "gild-backend"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "GILD-Setup-${version}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GILD"
+    }
+  }
+}

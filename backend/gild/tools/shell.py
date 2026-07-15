@@ -1,11 +1,20 @@
-"""Sandboxed shell tool: allowlist + no shell interpreter + cwd jail + scrubbed env + kill-tree.
+"""Shell tool for the local agent — runs a command through the platform shell, in the workspace.
 
-Safety posture (user-chosen "allowlist + approve each"):
-- create_subprocess_exec (NEVER a shell string) — no operator/injection surface.
-- executable allowlist (basename) + only native .exe/.com (no .cmd/.bat interpretation).
-- cwd pinned to the workspace; secret-like env vars scrubbed.
+Safety posture (local, single-user agent; the human approval click is the real gate):
+- requires_approval=True — EVERY command is surfaced to the user for explicit approval before it
+  runs (the engine shows the exact command line). That is the security boundary, not an allowlist.
+- cwd pinned to the workspace by default; a command may `cd` elsewhere on the user's own machine.
+- secret-like env vars (KEY/TOKEN/SECRET/PASSWORD/CRED) are scrubbed from the child environment.
 - timeout + Win32 Job Object (KILL_ON_JOB_CLOSE) kill-tree, with taskkill /F /T as a fallback.
-- requires_approval=True -> the agent surfaces each call for explicit approval.
+
+This intentionally runs through a REAL shell (PowerShell on Windows, /bin/sh on POSIX) so builtins
+(echo, dir, ls, type, cd) AND pipelines work. The previous design (exec-only + a 14-command
+allowlist, no operators) rejected almost every task the model tried — e.g. `echo hello` was denied —
+which surfaced to the user as "security restrictions block tasks from executing". Egress/privacy is
+enforced SEPARATELY at the network boundary (net.py: offline kill-switch + PII redaction), which
+this tool never touches, so widening local execution does not widen what can leave the machine.
+
+Set GILD_SHELL_STRICT=1 to restore the old exec-only allowlist posture (opt-in hardening).
 """
 
 from __future__ import annotations
@@ -24,10 +33,11 @@ from ..paths import WORKSPACE_DIR
 from .base import Tool, ToolContext, ToolResult
 
 _CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-_TIMEOUT = 30
+_TIMEOUT = 120
 _SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CRED", re.I)
 
-ALLOWLIST = {
+# Opt-in strict mode only: the basename allowlist used when GILD_SHELL_STRICT=1.
+STRICT_ALLOWLIST = {
     "git", "python", "python3", "pip", "node", "rg", "findstr",
     "where", "curl", "tree", "go", "cargo", "dotnet", "uv",
 }
@@ -35,12 +45,30 @@ ALLOWLIST = {
 
 class ShellArgs(BaseModel):
     command: str = Field(
-        description="A single command line. Only allowlisted executables; no shell operators (| & > ; etc.)."
+        description="A shell command line to run in the workspace. Builtins and pipelines are "
+        "supported (it runs in PowerShell on Windows, /bin/sh otherwise)."
     )
+
+
+def _strict() -> bool:
+    return bool(os.environ.get("GILD_SHELL_STRICT"))
 
 
 def _scrub_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not _SECRET.search(k)}
+
+
+def _shell_argv(command: str) -> list[str]:
+    """Wrap a command line for the platform shell so builtins + pipelines work."""
+    if sys.platform == "win32":
+        ps = shutil.which("powershell") or shutil.which("pwsh") or (
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        )
+        # Force UTF-8 output so captured text decodes cleanly (avoids code-page mojibake).
+        wrapped = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " + command
+        return [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", wrapped]
+    sh = shutil.which("sh") or "/bin/sh"
+    return [sh, "-c", command]
 
 
 # ── Windows Job Object kill-tree (KILL_ON_JOB_CLOSE) ──────────────────────────
@@ -90,29 +118,44 @@ async def _taskkill(pid: int) -> None:
         pass
 
 
-async def _run(args: ShellArgs, ctx: ToolContext) -> ToolResult:
+def _strict_argv(command: str) -> tuple[list[str] | None, str | None]:
+    """Old exec-only allowlist path (GILD_SHELL_STRICT=1): resolve one allowlisted native exe."""
     try:
-        parts = [p.strip('"') for p in shlex.split(args.command, posix=False)]
+        parts = [p.strip('"') for p in shlex.split(command, posix=False)]
     except ValueError as e:
-        return ToolResult(ok=False, error=f"parse error: {e}")
+        return None, f"parse error: {e}"
     if not parts:
-        return ToolResult(ok=False, error="empty command")
-
+        return None, "empty command"
     name = Path(parts[0]).name.lower()
     base = name[:-4] if name.endswith(".exe") else name
-    if base not in ALLOWLIST:
-        return ToolResult(ok=False, error=f"'{base}' is not on the allowlist {sorted(ALLOWLIST)}")
-
+    if base not in STRICT_ALLOWLIST:
+        return None, f"'{base}' is not on the allowlist {sorted(STRICT_ALLOWLIST)}"
     exe = shutil.which(parts[0]) or shutil.which(base)
     if not exe:
-        return ToolResult(ok=False, error=f"'{base}' not found on PATH")
+        return None, f"'{base}' not found on PATH"
     if Path(exe).suffix.lower() not in ("", ".exe", ".com"):
-        return ToolResult(ok=False, error="only native .exe/.com executables are allowed (no .cmd/.bat)")
+        return None, "only native .exe/.com executables are allowed (no .cmd/.bat)"
+    return [exe, *parts[1:]], None
+
+
+async def _run(args: ShellArgs, ctx: ToolContext) -> ToolResult:
+    command = args.command.strip()
+    if not command:
+        return ToolResult(ok=False, error="empty command")
+
+    if _strict():
+        argv, err = _strict_argv(command)
+        if err:
+            return ToolResult(ok=False, error=err)
+    else:
+        argv = _shell_argv(command)
+    if not argv:
+        return ToolResult(ok=False, error="could not build a runnable command")
 
     WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
     try:
         proc = await asyncio.create_subprocess_exec(
-            exe, *parts[1:],
+            *argv,
             cwd=str(WORKSPACE_DIR), env=_scrub_env(),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             creationflags=_CREATE_NO_WINDOW,
@@ -157,8 +200,10 @@ def shell_tools() -> list[Tool]:
     return [
         Tool(
             "shell.run",
-            f"Run ONE allowlisted command (no shell operators) in the workspace. "
-            f"Allowed: {sorted(ALLOWLIST)}. Sandboxed: workspace cwd, scrubbed env, {_TIMEOUT}s timeout, kill-tree.",
+            "Run a shell command in the agent workspace and return its combined stdout/stderr. "
+            "Builtins and pipelines are supported (PowerShell on Windows, /bin/sh otherwise). "
+            f"Sandboxed: workspace cwd, scrubbed env, {_TIMEOUT}s timeout, kill-tree. "
+            "Each call requires your explicit approval before it runs.",
             ShellArgs,
             _run,
             dangerous=True,

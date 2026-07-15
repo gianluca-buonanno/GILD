@@ -105,59 +105,20 @@ function IndeterminateBar() {
   );
 }
 
-function HardwareStrip({ hw }: { hw: Hardware }) {
-  const gpu = hw.gpus[0];
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div className="tile p-3">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">GPU</div>
-        <div className="truncate text-sm font-medium text-ink" title={gpu?.name}>
-          {gpu?.name ?? "No NVIDIA GPU detected"}
-        </div>
-        {gpu && (
-          <>
-            <div className="mt-2">
-              <Bar pct={(gpu.vram_used_mib / gpu.vram_total_mib) * 100} />
-            </div>
-            <div className="mt-1 text-[11px] text-ink-soft">
-              {gb(gpu.vram_used_mib)} / {gb(gpu.vram_total_mib)} GB used · {gb(gpu.vram_free_mib)} GB free
-            </div>
-          </>
-        )}
-      </div>
-      <div className="tile p-3">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">CPU</div>
-        <div className="truncate text-sm font-medium text-ink" title={hw.cpu.name}>
-          {hw.cpu.name}
-        </div>
-        <div className="mt-2 text-[11px] text-ink-soft">
-          {hw.cpu.cores_physical} cores · {hw.cpu.cores_logical} threads
-        </div>
-      </div>
-      <div className="tile p-3">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">RAM</div>
-        <div className="text-sm font-medium text-ink">{gb(hw.ram.total_mib)} GB</div>
-        <div className="mt-2">
-          <Bar pct={((hw.ram.total_mib - hw.ram.available_mib) / hw.ram.total_mib) * 100} />
-        </div>
-        <div className="mt-1 text-[11px] text-ink-soft">{gb(hw.ram.available_mib)} GB available</div>
-      </div>
-    </div>
-  );
-}
-
 function ModelCard({
   m,
   pull,
   pullState,
   onRemove,
   onUse,
+  offline,
 }: {
   m: Model;
   pull: (id: string) => void;
   pullState?: PullState;
   onRemove: (id: string) => void;
   onUse: (id: string) => void;
+  offline?: boolean;
 }) {
   const fit = FIT[m.classification] ?? FIT.unknown;
   const disabled = m.classification === "wont_run";
@@ -245,6 +206,10 @@ function ModelCard({
               Retry
             </GlassButton>
           </div>
+        ) : offline ? (
+          <GlassButton accent disabled className="h-9 w-full text-sm">
+            Offline — connect to download
+          </GlassButton>
         ) : (
           <GlassButton accent disabled={disabled} onClick={() => pull(m.id)} className="h-9 w-full text-sm">
             {disabled ? "Too large for this machine" : "Pull model"}
@@ -255,7 +220,8 @@ function ModelCard({
   );
 }
 
-export function CookbookPanel() {
+/** The catalog/fit/pull body, headerless so it can mount inside the System hub's Catalog tab. */
+export function CookbookContent() {
   const qc = useQueryClient();
   const setSelectedModel = useUI((s) => s.setSelectedModel);
   const setActiveView = useUI((s) => s.setActiveView);
@@ -266,6 +232,12 @@ export function CookbookPanel() {
     queryKey: ["cookbook-catalog", ctx],
     queryFn: () => getJSON<CatalogResp>(`/api/m/cookbook/catalog?ctx=${ctx}`),
   });
+
+  const { data: net } = useQuery({
+    queryKey: ["network"],
+    queryFn: () => getJSON<{ offline: boolean }>("/api/kernel/network"),
+  });
+  const offline = !!net?.offline;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["cookbook-catalog"] });
   const { state, pull } = useModelPull(invalidate);
@@ -287,63 +259,81 @@ export function CookbookPanel() {
   };
 
   return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[11px] text-ink-soft/70">Models scored against your live hardware</span>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2 text-[11px] text-ink-soft">
+            <span className="whitespace-nowrap">Context: {ctxLabel(ctx)}</span>
+            <input
+              type="range"
+              min={0}
+              max={CTX_STEPS.length - 1}
+              step={1}
+              value={ctxIdx}
+              onChange={(e) => setCtxIdx(Number(e.target.value))}
+              aria-label={`Context length: ${ctxLabel(ctx)} tokens`}
+              className="w-28 accent-[var(--accent)]"
+            />
+          </label>
+          <GlassButton onClick={() => refetch()} className="h-8 px-3 text-xs">
+            {isFetching ? "Scanning…" : "Rescan"}
+          </GlassButton>
+        </div>
+      </div>
+
+      {offline && (
+        <div
+          className="rounded-xl border px-3 py-2 text-[13px] text-ink-soft"
+          style={{ borderColor: "var(--warn)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}
+        >
+          You&apos;re offline — model downloads are disabled. Browse fit now; reconnect to download.
+        </div>
+      )}
+      {isLoading && <div className="py-10 text-center text-sm text-ink-soft">Scanning hardware…</div>}
+      {isError && (
+        <div className="py-10 text-center text-sm text-rose-400">
+          Couldn&apos;t reach the backend. Is it running on :8000?
+        </div>
+      )}
+      {data && (
+        <>
+          <motion.div layout className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+            {data.models.map((m) => (
+              <ModelCard key={m.id} m={m} pull={pull} pullState={state[m.id]} onRemove={onRemove} onUse={onUse} offline={offline} />
+            ))}
+          </motion.div>
+
+          {data.extras.length > 0 && (
+            <>
+              <div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
+                Installed (not in catalog)
+              </div>
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+                {data.extras.map((m) => (
+                  <ModelCard key={m.id} m={m} pull={pull} pullState={state[m.id]} onRemove={onRemove} onUse={onUse} offline={offline} />
+                ))}
+              </div>
+            </>
+          )}
+
+          <p className="pt-1 text-center text-[11px] text-ink-soft/60">
+            VRAM estimates are approximate (weights + KV cache + overhead) and use your live free VRAM minus a
+            safety margin. Drag the context slider to see fit change.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Standalone Cookbook panel (kept for the /cookbook route fallback; the hub embeds CookbookContent). */
+export function CookbookPanel() {
+  return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <PanelHeader icon={CookbookIcon} title="Cookbook" subtitle="Models scored against your hardware">
-        <label className="flex items-center gap-2 text-[11px] text-ink-soft">
-          <span className="whitespace-nowrap">Context: {ctxLabel(ctx)}</span>
-          <input
-            type="range"
-            min={0}
-            max={CTX_STEPS.length - 1}
-            step={1}
-            value={ctxIdx}
-            onChange={(e) => setCtxIdx(Number(e.target.value))}
-            aria-label={`Context length: ${ctxLabel(ctx)} tokens`}
-            className="w-28 accent-[var(--accent)]"
-          />
-        </label>
-
-        <GlassButton onClick={() => refetch()} className="h-8 px-3 text-xs">
-          {isFetching ? "Scanning…" : "Rescan"}
-        </GlassButton>
-      </PanelHeader>
-
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {isLoading && <div className="py-10 text-center text-sm text-ink-soft">Scanning hardware…</div>}
-        {isError && (
-          <div className="py-10 text-center text-sm text-rose-400">
-            Couldn&apos;t reach the backend. Is it running on :8000?
-          </div>
-        )}
-        {data && (
-          <>
-            <HardwareStrip hw={data.hardware} />
-
-            <motion.div layout className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-              {data.models.map((m) => (
-                <ModelCard key={m.id} m={m} pull={pull} pullState={state[m.id]} onRemove={onRemove} onUse={onUse} />
-              ))}
-            </motion.div>
-
-            {data.extras.length > 0 && (
-              <>
-                <div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
-                  Installed (not in catalog)
-                </div>
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-                  {data.extras.map((m) => (
-                    <ModelCard key={m.id} m={m} pull={pull} pullState={state[m.id]} onRemove={onRemove} onUse={onUse} />
-                  ))}
-                </div>
-              </>
-            )}
-
-            <p className="pt-1 text-center text-[11px] text-ink-soft/60">
-              VRAM estimates are approximate (weights + KV cache + overhead) and use your live free VRAM minus a
-              safety margin. Drag the context slider to see fit change.
-            </p>
-          </>
-        )}
+      <PanelHeader icon={CookbookIcon} title="Cookbook" subtitle="Models scored against your hardware" />
+      <div className="flex-1 overflow-y-auto p-4">
+        <CookbookContent />
       </div>
     </GlassPanel>
   );

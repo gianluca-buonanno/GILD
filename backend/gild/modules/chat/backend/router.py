@@ -8,16 +8,22 @@ from pydantic import BaseModel
 
 from gild.streaming.sse import SSE_HEADERS, encode
 
-from . import service
+from . import personas, service
 
 router = APIRouter()
 
 
 class StreamBody(BaseModel):
-    content: str
+    content: str = ""
     session_id: str | None = None
     model: str | None = None
     options: dict = {}  # provider passthrough, e.g. num_gpu / num_ctx for hybrid serving
+    # Regenerate the LAST assistant answer: deletes it and re-streams from history
+    # (content is ignored; session_id is required).
+    regenerate: bool = False
+    persona_id: str | None = None  # selected persona → its system prompt is applied + snapshotted
+    remember: bool = False  # recall relevant memories in, distill new facts out
+    regenerate_modifier: str | None = None  # shorter|longer|simpler|formal|detail
 
 
 class CreateSessionBody(BaseModel):
@@ -25,15 +31,40 @@ class CreateSessionBody(BaseModel):
     model: str | None = None
 
 
+class PersonaBody(BaseModel):
+    label: str
+    system_prompt: str = ""
+    emoji: str = ""
+
+
 @router.post("/stream")
 async def chat_stream(body: StreamBody, request: Request) -> StreamingResponse:
     async def gen():
         async for frame in service.run_chat_stream(
-            request.app, body.session_id, body.model, body.content, body.options
+            request.app, body.session_id, body.model, body.content, body.options,
+            regenerate=body.regenerate,
+            persona_id=body.persona_id,
+            remember=body.remember,
+            regenerate_modifier=body.regenerate_modifier,
         ):
             yield encode(frame)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+@router.get("/personas")
+async def personas_list() -> list[dict]:
+    return await personas.list_personas()
+
+
+@router.post("/personas")
+async def personas_create(body: PersonaBody) -> dict:
+    return await personas.create_persona(body.label, body.system_prompt, body.emoji)
+
+
+@router.delete("/personas/{persona_id}")
+async def personas_delete(persona_id: str) -> dict:
+    return {"ok": await personas.delete_persona(persona_id)}
 
 
 @router.get("/sessions")

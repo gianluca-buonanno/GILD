@@ -7,6 +7,7 @@ app is one process on http://127.0.0.1:8000.
 
 from __future__ import annotations
 
+import sys
 import tomllib
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -27,6 +28,7 @@ from .kernel.routes import router as kernel_router
 from .log import get_logger, setup_logging
 from .mcp.client import connect_servers, load_config
 from .net import make_client, set_locked, set_offline
+from . import redact
 from .paths import ensure_dirs
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
@@ -36,8 +38,14 @@ from .tools.builtin import build_core_tools
 settings = get_settings()
 log = get_logger("gild.main")
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_STATIC = Path(__file__).resolve().parent / "static"
+# In a PyInstaller build, code + bundled data live under sys._MEIPASS (not the repo tree).
+if getattr(sys, "frozen", False):
+    _BUNDLE = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    _REPO_ROOT = _BUNDLE
+    _STATIC = _BUNDLE / "gild" / "static"
+else:
+    _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+    _STATIC = Path(__file__).resolve().parent / "static"
 
 # Discover modules at construction so their routers mount and their tables register.
 MANIFESTS = discover()
@@ -95,6 +103,7 @@ async def lifespan(app: FastAPI):
     locked = bool(await get_setting("network.locked", False))
     set_offline(offline)
     set_locked(locked)
+    redact.apply_settings(await get_setting("redact", None))
 
     # Connect external MCP servers (if any configured) and register their tools.
     app.state.mcp_stack = AsyncExitStack()

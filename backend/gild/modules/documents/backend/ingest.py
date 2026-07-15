@@ -1,7 +1,7 @@
-"""Local file ingestion: discover supported files, extract text, and chunk it.
+"""Local file ingestion for the Documents workspace: discover supported files, extract text, chunk.
 
-Pure/sync helpers (call via run_in_threadpool from async code). Reads user-chosen local paths
-directly — this is the user's own machine and their own data; nothing leaves it.
+Pure/sync helpers (call via run_in_threadpool from async code). Reads user-chosen local paths (or
+uploaded blobs) directly — this is the user's own machine and their own data; nothing leaves it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,12 @@ OVERLAP = 200
 def walk_files(root: Path) -> list[Path]:
     """All supported, reasonably-sized files under a folder (or the file itself)."""
     if root.is_file():
-        return [root] if root.suffix.lower() in SUPPORTED else []
+        if root.suffix.lower() not in SUPPORTED:
+            return []
+        try:
+            return [root] if root.stat().st_size <= MAX_FILE_BYTES else []
+        except OSError:
+            return []
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in _SKIP_DIRS]

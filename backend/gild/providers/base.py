@@ -17,6 +17,8 @@ from ..streaming.schema import Frame
 class ChatMessage(BaseModel):
     role: str  # "system" | "user" | "assistant" | "tool"
     content: str
+    # Base64-encoded images (no data-URL prefix) for vision models; omitted from the wire when None.
+    images: list[str] | None = None
 
 
 class ChatRequest(BaseModel):

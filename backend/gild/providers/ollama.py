@@ -19,7 +19,17 @@ log = get_logger("gild.providers.ollama")
 
 # Families known to support native tool-calling (used by the agent in Phase 3).
 _TOOL_FAMILIES = ("llama3.1", "llama3.2", "llama3.3", "qwen2.5", "qwen3", "mistral", "command-r")
-_VISION_FAMILIES = ("llava", "llama3.2-vision", "qwen2.5-vl", "minicpm-v", "moondream", "gemma3")
+_VISION_FAMILIES = (
+    "llava",
+    "llama3.2-vision",
+    "qwen2.5-vl",
+    "qwen2.5vl",
+    "qwen3-vl",
+    "qwen3vl",
+    "minicpm-v",
+    "moondream",
+    "gemma3",
+)
 
 
 class OllamaProvider:
@@ -30,6 +40,7 @@ class OllamaProvider:
         self._client = client
         self.base_url = base_url.rstrip("/")
         self._tools_cache: dict[str, bool] = {}
+        self._vision_cache: dict[str, bool] = {}
 
     async def list_models(self) -> list[ModelInfo]:
         r = await self._client.get(f"{self.base_url}/api/tags")
@@ -51,7 +62,8 @@ class OllamaProvider:
     async def chat_stream(self, req: ChatRequest) -> AsyncIterator[Frame]:
         payload = {
             "model": req.model,
-            "messages": [m.model_dump() for m in req.messages],
+            # exclude_none keeps the wire clean (e.g. no `images: null` for text-only turns).
+            "messages": [m.model_dump(exclude_none=True) for m in req.messages],
             "stream": True,
             "options": req.options or {},
         }
@@ -150,6 +162,21 @@ class OllamaProvider:
             pass
         self._tools_cache[model] = native
         return native
+
+    async def supports_vision(self, model: str) -> bool:
+        """Whether the model can accept images. Prefers Ollama's reported capabilities
+        (/api/show → "vision"), falls back to a family-name heuristic; result is cached."""
+        if model in self._vision_cache:
+            return self._vision_cache[model]
+        vis = any(f in model.lower() for f in _VISION_FAMILIES)
+        try:
+            caps = (await self.show(model)).get("capabilities")
+            if isinstance(caps, list):
+                vis = "vision" in caps
+        except Exception:  # noqa: BLE001 — detection is best-effort; heuristic is the fallback
+            pass
+        self._vision_cache[model] = vis
+        return vis
 
     async def agent_stream(
         self,

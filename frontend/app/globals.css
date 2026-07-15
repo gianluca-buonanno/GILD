@@ -1054,6 +1054,23 @@ textarea {
   opacity: 0;
 }
 
+/* Obsidian-style [[wikilinks]] in the Notes preview (resolved = solid accent, new = dashed muted). */
+.notes-preview a[href^="#wiki="] {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  cursor: pointer;
+}
+.notes-preview a[href^="#wiki-new="] {
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-bottom: 1px dashed color-mix(in srgb, var(--text-secondary) 50%, transparent);
+  cursor: pointer;
+}
+.notes-preview a[href^="#wiki"]:hover {
+  color: var(--accent-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   body::before {
     animation: none;

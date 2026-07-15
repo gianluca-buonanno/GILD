@@ -6,7 +6,7 @@ import types
 
 from pydantic import BaseModel
 
-from gild.modules.agent.backend import service
+from gild.modules.agent.backend import engine, service
 from gild.streaming.schema import TokenFrame
 from gild.tools.base import Tool, ToolResult
 
@@ -14,28 +14,28 @@ from gild.tools.base import Tool, ToolResult
 def test_parse_fenced_json():
     valid = {"fs.read", "memory.recall"}
     text = 'Sure, let me read it.\n```json\n{"tool": "fs.read", "args": {"path": "a.txt"}}\n```'
-    assert service._parse_tool_call(text, valid) == ("fs.read", {"path": "a.txt"})
+    assert engine._parse_tool_call(text, valid) == ("fs.read", {"path": "a.txt"})
 
 
 def test_parse_bare_json_and_arguments_key():
     valid = {"memory.recall"}
     text = 'thinking... {"name": "memory.recall", "arguments": {"query": "x"}} done'
-    assert service._parse_tool_call(text, valid) == ("memory.recall", {"query": "x"})
+    assert engine._parse_tool_call(text, valid) == ("memory.recall", {"query": "x"})
 
 
 def test_parse_react():
     valid = {"web.search"}
     text = 'Thought: I should search.\nAction: web.search\nAction Input: {"query": "cats"}'
-    assert service._parse_tool_call(text, valid) == ("web.search", {"query": "cats"})
+    assert engine._parse_tool_call(text, valid) == ("web.search", {"query": "cats"})
 
 
 def test_parse_none_for_plain_answer():
-    assert service._parse_tool_call("The answer is 42.", {"fs.read"}) is None
+    assert engine._parse_tool_call("The answer is 42.", {"fs.read"}) is None
 
 
 def test_parse_ignores_unknown_tool():
     # Incidental JSON that names a non-registered tool must NOT be treated as a call.
-    assert service._parse_tool_call('{"tool": "rm_rf", "args": {}}', {"fs.read"}) is None
+    assert engine._parse_tool_call('{"tool": "rm_rf", "args": {}}', {"fs.read"}) is None
 
 
 async def test_prompted_loop_end_to_end():

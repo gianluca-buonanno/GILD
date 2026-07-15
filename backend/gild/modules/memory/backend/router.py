@@ -18,6 +18,17 @@ class WriteBody(BaseModel):
     pinned: bool = False
 
 
+class UpdateBody(BaseModel):
+    id: str
+    text: str | None = None
+    kind: str | None = None
+
+
+class PinBody(BaseModel):
+    id: str
+    pinned: bool
+
+
 class DeleteBody(BaseModel):
     id: str
 
@@ -48,6 +59,16 @@ async def list_(limit: int = 200) -> list[dict]:
 @router.get("/stats")
 async def stats() -> dict:
     return await service.stats()
+
+
+@router.post("/update")
+async def update(body: UpdateBody) -> dict:
+    return await service.update_memory(body.id, body.text, body.kind) or {}
+
+
+@router.post("/pin")
+async def pin(body: PinBody) -> dict:
+    return await service.set_pinned(body.id, body.pinned) or {}
 
 
 @router.post("/delete")

@@ -20,6 +20,7 @@ type NavModule = {
   route: string;
   group: string;
   order: number;
+  requires_network?: boolean;
 };
 
 // Roadmap preview — purely visual; live items come from the module registry.
@@ -35,6 +36,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     // Keep polling until the nav is populated, so a transient backend blip self-heals.
     refetchInterval: (q) => (q.state.data && q.state.data.length > 0 ? false : 4000),
   });
+  const { data: net } = useQuery({
+    queryKey: ["network"],
+    queryFn: () => getJSON<{ offline: boolean; locked: boolean }>("/api/kernel/network"),
+  });
+  const offline = !!net?.offline;
   const activeView = useUI((s) => s.activeView);
   const setActiveView = useUI((s) => s.setActiveView);
 
@@ -57,6 +63,25 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {mods.map((m) => {
           const Icon = iconFor(m.icon);
           const isActive = activeView === m.id;
+          // Only modules whose core needs the internet (e.g. Deep Research) are blocked offline.
+          if (offline && m.requires_network) {
+            return (
+              <div
+                key={m.id}
+                title="Needs an internet connection — unavailable in Offline mode"
+                aria-disabled="true"
+                className="relative flex cursor-not-allowed select-none items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink opacity-40"
+              >
+                <span className="text-accent">
+                  <Icon />
+                </span>
+                <span className="flex-1">{m.title}</span>
+                <span className="rounded-full border border-[var(--glass-stroke)] px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-ink-soft/70">
+                  needs net
+                </span>
+              </div>
+            );
+          }
           return (
             <motion.button
               key={m.id}
