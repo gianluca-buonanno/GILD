@@ -42,6 +42,7 @@ export function ResearchMode({ switcher }: { switcher: ReactNode }) {
     const q = query.trim();
     if (!q || r.running || offline) return;
     setLastQuery(q);
+    setQuery(""); // clear the box the moment the run starts (matches Chat)
     await r.run(q);
     qc.invalidateQueries({ queryKey: ["research-runs"] });
   };

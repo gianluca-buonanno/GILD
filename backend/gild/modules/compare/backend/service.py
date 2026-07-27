@@ -9,6 +9,7 @@ from typing import Any
 
 from gild.config import get_settings
 from gild.providers.base import ChatMessage, ChatRequest
+from gild.providers.ollama import is_load_error
 from gild.streaming.schema import DoneFrame, ErrorFrame, Frame
 
 settings = get_settings()
@@ -28,7 +29,14 @@ async def run_compare_stream(
     messages.append(ChatMessage(role="user", content=prompt))
     try:
         async for frame in provider.chat_stream(ChatRequest(model=model, messages=messages)):
-            if frame.type in ("token", "error"):
+            if frame.type == "error" and is_load_error(getattr(frame, "message", "")):
+                # Raw Ollama 500s here are unreadable (e.g. "unknown model architecture: 'mllama'").
+                yield ErrorFrame(
+                    message=f"{model} can't load on this machine (incompatible with your Ollama "
+                    "build or a corrupt download). Pick a different model for this column.",
+                    code="model_load",
+                )
+            elif frame.type in ("token", "error"):
                 yield frame
     except Exception as exc:  # noqa: BLE001
         yield ErrorFrame(message=f"compare failed: {exc}")

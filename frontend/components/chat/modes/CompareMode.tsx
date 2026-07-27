@@ -7,12 +7,20 @@ import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActi
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { Compare as CompareIcon, Plus, Send, Stop } from "@/components/icons";
+import { Compare as CompareIcon, Eye, Plus, Send, Stop } from "@/components/icons";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { cn } from "@/lib/cn";
 import { useCompare } from "@/lib/streaming/useCompare";
-import { useChatModel } from "@/lib/useChatModel";
+import { type InstalledModel, useChatModel } from "@/lib/useChatModel";
 import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
+
+/** Vision-capable models (by catalog role or name family). They're for images — poor defaults for a
+ *  text comparison, and one (llama3.2-vision) is known to fail to load in some Ollama builds. */
+function isVisionModel(m: InstalledModel): boolean {
+  if (m.role === "vision") return true;
+  const n = m.id.toLowerCase();
+  return /vision|llava|moondream|minicpm|vl\b/.test(n);
+}
 
 /** Compare mode of the Chat tab: run one prompt across several local models, blind, side-by-side. */
 export function CompareMode({ switcher }: { switcher: ReactNode }) {
@@ -27,16 +35,21 @@ export function CompareMode({ switcher }: { switcher: ReactNode }) {
 
   useEffect(() => {
     if (selected.length === 0 && installed.length) {
-      setSelected(installed.slice(0, Math.min(3, installed.length)).map((m) => m.id));
+      // Default to TEXT models — vision models answer text poorly and can fail to load entirely.
+      const text = installed.filter((m) => !isVisionModel(m));
+      const pool = text.length > 0 ? text : installed;
+      setSelected(pool.slice(0, Math.min(3, pool.length)).map((m) => m.id));
     }
   }, [installed, selected.length]);
 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const submit = () => {
-    if (!prompt.trim() || selected.length < 1 || running) return;
-    setLastPrompt(prompt);
-    run(prompt, selected);
+    const p = prompt.trim();
+    if (!p || selected.length < 1 || running) return;
+    setLastPrompt(p);
+    setPrompt(""); // clear the box the moment the run starts (matches Chat)
+    run(p, selected);
   };
   const regenerate = () => {
     if (!lastPrompt || selected.length < 1 || running) return;
@@ -71,23 +84,30 @@ export function CompareMode({ switcher }: { switcher: ReactNode }) {
             )}
             {installed.map((m) => {
               const on = selected.includes(m.id);
+              const vision = isVisionModel(m);
               return (
                 <button
                   key={m.id}
                   onClick={() => toggle(m.id)}
-                  className="rounded-full border px-3 py-1.5 text-xs"
+                  title={vision ? "Vision model — built for images, not text comparisons" : undefined}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs"
                   style={{
                     background: on ? "var(--accent-soft)" : "var(--glass-fill-strong)",
                     borderColor: "var(--glass-stroke)",
                     color: "var(--text-primary)",
+                    opacity: !on && vision ? 0.65 : 1,
                   }}
                 >
                   {on ? "✓ " : ""}
                   {m.name}
+                  {vision && <Eye size={12} className="text-ink-soft" />}
                 </button>
               );
             })}
           </div>
+          <p className="mt-2 text-[11px] text-ink-soft/70">
+            Models stream at the same time when they fit in VRAM together — oversized pairs take turns loading.
+          </p>
         </div>
 
         {columns.length > 0 && (

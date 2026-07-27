@@ -17,6 +17,17 @@ from .base import ChatRequest, ModelInfo, ProviderCaps
 
 log = get_logger("gild.providers.ollama")
 
+# Ollama messages that mean "this model can't run on this machine/build" (corrupt download,
+# unsupported architecture like llama3.2-vision's 'mllama' on some builds, or a crashed runner).
+# Shared so any consumer (compare, vision, …) can turn the raw 500 into a human explanation.
+_LOAD_ERR = ("loading model", "unknown model architecture", "terminated", "unable to load", "no such model")
+
+
+def is_load_error(msg: str) -> bool:
+    m = (msg or "").lower()
+    return any(s in m for s in _LOAD_ERR)
+
+
 # Families known to support native tool-calling (used by the agent in Phase 3).
 _TOOL_FAMILIES = ("llama3.1", "llama3.2", "llama3.3", "qwen2.5", "qwen3", "mistral", "command-r")
 _VISION_FAMILIES = (
