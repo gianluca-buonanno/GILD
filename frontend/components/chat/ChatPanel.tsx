@@ -4,9 +4,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { GildMark } from "@/components/brand/GildMark";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Memory as MemoryIcon, Plus, Send, Sparkles, Stop } from "@/components/icons";
+import { Memory as MemoryIcon, Plus, Send, Stop } from "@/components/icons";
 import { SelectionRemember } from "@/components/memory/SelectionRemember";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
@@ -14,9 +15,13 @@ import { SNAPPY } from "@/lib/motion";
 import { useChatStream } from "@/lib/streaming/useChatStream";
 import { useChatModel } from "@/lib/useChatModel";
 import { useSpeech } from "@/lib/voice/useSpeech";
+import { useUI } from "@/store/ui";
 
 import { ActionPill, ChatActions, SpeakToggle } from "./ChatActions";
 import { MicButton } from "./MicButton";
+import { ModeSwitch, type ChatMode } from "./ModeSwitch";
+import { CompareMode } from "./modes/CompareMode";
+import { ResearchMode } from "./modes/ResearchMode";
 
 import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
@@ -58,7 +63,7 @@ function EmptyState({ onPick, examples }: { onPick: (p: string) => void; example
         className="grid h-16 w-16 place-items-center rounded-3xl text-white shadow-[var(--shadow-soft)]"
         style={{ background: "var(--bubble-user)" }}
       >
-        <Sparkles size={30} />
+        <GildMark size={34} />
       </div>
       <div>
         <h2 className="text-xl font-semibold text-ink">Welcome to GILD</h2>
@@ -104,6 +109,7 @@ export function ChatPanel() {
     setRemember,
   } = useChatStream(model, options);
   const [input, setInput] = useState("");
+  const [mode, setMode] = useState<ChatMode>("chat"); // Chat / Deep Research / Compare, one surface
   const [regenMenu, setRegenMenu] = useState(false);
   const regenMenuRef = useRef<HTMLDivElement>(null); // the Regenerate/▾ button group
   const regenPopRef = useRef<HTMLDivElement>(null); // the portaled menu
@@ -112,6 +118,19 @@ export function ChatPanel() {
   // the static-export HTML (defaults) — avoids a hydration mismatch + flash.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // Bring the brand mark alive while GILD works: "thinking" before the first token, "executing"
+  // while it streams. The always-visible sidebar mark reads this global state.
+  const setAiState = useUI((s) => s.setAiState);
+  useEffect(() => {
+    if (!streaming) {
+      setAiState("idle");
+      return;
+    }
+    const last = messages[messages.length - 1];
+    setAiState(last?.role === "assistant" && (last.content?.length ?? 0) > 0 ? "executing" : "thinking");
+  }, [streaming, messages, setAiState]);
+  useEffect(() => () => setAiState("idle"), [setAiState]); // reset when leaving Chat
 
   // Anchor the regenerate menu ABOVE the button, centered — via a portal so it overlays cleanly.
   const placeRegen = () => {
@@ -241,9 +260,24 @@ export function ChatPanel() {
     { key: "detail", label: "More detail" },
   ];
 
+  // The Chat tab hosts three modes; the toggle lives in each mode's bottom control deck.
+  const switcher = <ModeSwitch mode={mode} onChange={setMode} className="mb-2" />;
+  if (mode === "research")
+    return (
+      <GlassPanel className="flex h-full flex-col overflow-hidden">
+        <ResearchMode switcher={switcher} />
+      </GlassPanel>
+    );
+  if (mode === "compare")
+    return (
+      <GlassPanel className="flex h-full flex-col overflow-hidden">
+        <CompareMode switcher={switcher} />
+      </GlassPanel>
+    );
+
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <PanelHeader icon={Sparkles} title="Chat" subtitle="Local · private">
+      <PanelHeader icon={GildMark} title="Chat" subtitle="Local · private">
         <ModelPicker />
         <PersonaPicker value={mounted ? personaId : "persona-default"} onChange={setPersona} />
         <button
@@ -281,6 +315,13 @@ export function ChatPanel() {
                 key={m.id}
                 m={m}
                 streaming={streaming && i === messages.length - 1}
+                state={
+                  streaming && i === messages.length - 1
+                    ? (m.content?.length ?? 0) > 0
+                      ? "executing"
+                      : "thinking"
+                    : "idle"
+                }
               />
             ))}
           </AnimatePresence>
@@ -293,7 +334,7 @@ export function ChatPanel() {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
-        {(queue.length > 0 || (queuePaused && queue.length > 0)) && (
+        {queue.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-ink-soft">Up next:</span>
             {queue.map((q, i) => (
@@ -325,6 +366,7 @@ export function ChatPanel() {
             )}
           </div>
         )}
+        {switcher}
         {mounted && (
           <ChatActions className="mb-2">
             {canRegenerate && (

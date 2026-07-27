@@ -207,7 +207,6 @@ def shell_tools() -> list[Tool]:
             ShellArgs,
             _run,
             dangerous=True,
-            reads_only=False,
             requires_approval=True,
         )
     ]

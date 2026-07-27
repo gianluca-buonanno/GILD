@@ -59,16 +59,6 @@ async def list_vision(provider: Any) -> list[dict]:
     return out
 
 
-async def preferred_model(provider: Any) -> str | None:
-    """The vision model to use: the saved choice if still installed, else the strongest installed."""
-    vms = await list_vision(provider)
-    ids = {v["id"] for v in vms}
-    saved = await get_setting(_PREF_KEY, None)
-    if isinstance(saved, str) and saved in ids:
-        return saved
-    return vms[0]["id"] if vms else None
-
-
 async def get_preference() -> str | None:
     v = await get_setting(_PREF_KEY, None)
     return v if isinstance(v, str) else None

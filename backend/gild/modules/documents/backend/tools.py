@@ -45,6 +45,5 @@ def knowledge_tools() -> list[Tool]:
             "Search EVERYTHING the user has stored in one query — their long-term memories "
             "(facts/preferences/goals) AND their documents & imported files. Results are labeled by "
             "source ('memory' or 'document:<title>'). Use it to ground answers in the user's own knowledge.",
-            KnowledgeArgs, _recall_knowledge, reads_only=True,
-        ),
+            KnowledgeArgs, _recall_knowledge),
     ]

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -28,9 +26,3 @@ def _set_sqlite_pragmas(dbapi_conn, _record) -> None:  # noqa: ANN001
 
 
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-
-async def get_session() -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency — one session per request."""
-    async with SessionLocal() as session:
-        yield session

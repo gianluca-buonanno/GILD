@@ -1,12 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Compare as CompareIcon, Plus, Send, Stop } from "@/components/icons";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { cn } from "@/lib/cn";
@@ -14,7 +14,8 @@ import { useCompare } from "@/lib/streaming/useCompare";
 import { useChatModel } from "@/lib/useChatModel";
 import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
 
-export function ComparePanel() {
+/** Compare mode of the Chat tab: run one prompt across several local models, blind, side-by-side. */
+export function CompareMode({ switcher }: { switcher: ReactNode }) {
   const { installed } = useChatModel();
   const { columns, running, revealed, winner, setRevealed, setWinner, run, stop, reset } = useCompare();
   const speech = useSpeech();
@@ -50,7 +51,7 @@ export function ComparePanel() {
   const cols = Math.min(columns.length || 1, 3);
 
   return (
-    <GlassPanel className="flex h-full flex-col overflow-hidden">
+    <>
       <PanelHeader icon={CompareIcon} title="Compare" subtitle="Blind, side-by-side — same prompt, many models">
         {columns.length > 0 && (
           <GlassButton onClick={() => setRevealed(!revealed)} className="h-8 px-3 text-xs">
@@ -59,14 +60,14 @@ export function ComparePanel() {
         )}
       </PanelHeader>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="tile p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">
             Models ({selected.length} selected)
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {installed.length === 0 && (
-              <span className="text-sm text-ink-soft">No models installed — pull some in Cookbook.</span>
+              <span className="text-sm text-ink-soft">No models installed — pull some in System → Get Models.</span>
             )}
             {installed.map((m) => {
               const on = selected.includes(m.id);
@@ -126,6 +127,7 @@ export function ComparePanel() {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
+        {switcher}
         {(columns.length > 0 || speech.supported) && !running && (
           <ChatActions className="mb-2">
             {columns.length > 0 && lastPrompt && (
@@ -166,10 +168,7 @@ export function ComparePanel() {
             </GlassButton>
           )}
         </div>
-        <p className="px-2 pt-1.5 text-center text-[11px] text-ink-soft/60">
-          Columns are blind (Model A/B/C). Read first, then reveal — no bias.
-        </p>
       </div>
-    </GlassPanel>
+    </>
   );
 }

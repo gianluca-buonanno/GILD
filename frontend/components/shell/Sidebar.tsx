@@ -3,8 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 
+import { GildMark } from "@/components/brand/GildMark";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Sparkles, iconFor } from "@/components/icons";
+import { iconFor } from "@/components/icons";
 import { ThemeStudio } from "@/components/theme/ThemeStudio";
 import { getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
@@ -23,9 +24,6 @@ type NavModule = {
   requires_network?: boolean;
 };
 
-// Roadmap preview — purely visual; live items come from the module registry.
-const COMING_SOON = [{ id: "calendar", title: "Calendar" }];
-
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: mods = [] } = useQuery({
     queryKey: ["modules"],
@@ -43,6 +41,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const offline = !!net?.offline;
   const activeView = useUI((s) => s.activeView);
   const setActiveView = useUI((s) => s.setActiveView);
+  const aiState = useUI((s) => s.aiState);
 
   return (
     <GlassPanel className="flex h-full w-[270px] flex-col gap-1 p-3">
@@ -51,7 +50,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           className="grid h-9 w-9 place-items-center rounded-xl text-white shadow-[var(--shadow-soft)]"
           style={{ background: "var(--bubble-user)" }}
         >
-          <Sparkles />
+          <GildMark size={22} state={aiState} />
         </span>
         <div className="text-lg font-semibold leading-none text-ink">GILD</div>
       </div>
@@ -110,24 +109,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </nav>
-
-      <div className="mt-5 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">
-        Coming soon
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {COMING_SOON.map((s) => {
-          const Icon = iconFor(s.id);
-          return (
-            <div
-              key={s.id}
-              className="flex items-center gap-3 rounded-2xl px-3 py-2 text-sm text-ink-soft/55"
-            >
-              <Icon />
-              <span>{s.title}</span>
-            </div>
-          );
-        })}
-      </div>
 
       {/* Footer controls — relocated here from the old top bar. */}
       <div className="mt-auto flex flex-col gap-2 border-t border-[var(--glass-stroke)] pt-3">

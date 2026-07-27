@@ -24,7 +24,7 @@ def _registry(calls: list[str]):
 
     tool = Tool(
         "danger.write", "Write a file.", WArgs, handler,
-        dangerous=True, reads_only=False, requires_approval=True,
+        dangerous=True, requires_approval=True,
     )
 
     class Reg:

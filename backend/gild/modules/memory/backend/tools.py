@@ -34,11 +34,9 @@ def memory_tools() -> list[Tool]:
         Tool(
             "memory.recall",
             "Recall relevant long-term memories (hybrid vector + keyword search).",
-            RecallArgs, _recall, reads_only=True,
-        ),
+            RecallArgs, _recall),
         Tool(
             "memory.write",
             "Save a durable memory about the user or task for future sessions.",
-            WriteArgs, _write, reads_only=False,
-        ),
+            WriteArgs, _write),
     ]

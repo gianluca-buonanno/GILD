@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { memo } from "react";
 
+import { GildMark, type MarkState } from "@/components/brand/GildMark";
 import { cn } from "@/lib/cn";
 import { bubbleIn } from "@/lib/motion";
 import type { ChatMessage } from "@/lib/streaming/useChatStream";
@@ -36,9 +37,9 @@ function Caret() {
   );
 }
 
-type Props = { m: ChatMessage; streaming?: boolean };
+type Props = { m: ChatMessage; streaming?: boolean; state?: MarkState };
 
-function MessageBubbleBase({ m, streaming }: Props) {
+function MessageBubbleBase({ m, streaming, state = "idle" }: Props) {
   const isUser = m.role === "user";
 
   return (
@@ -46,8 +47,18 @@ function MessageBubbleBase({ m, streaming }: Props) {
       variants={bubbleIn}
       initial="hidden"
       animate="show"
-      className={cn("flex w-full", isUser ? "justify-end" : "justify-start")}
+      className={cn("flex w-full items-start gap-2.5", isUser ? "justify-end" : "justify-start")}
     >
+      {/* the termling speaks: an emoting avatar on every response (thinks/builds while streaming) */}
+      {!isUser && (
+        <span
+          className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl text-white shadow-[var(--shadow-soft)]"
+          style={{ background: "var(--bubble-user)" }}
+          aria-hidden="true"
+        >
+          <GildMark size={20} state={streaming ? state : "idle"} />
+        </span>
+      )}
       <div
         className={cn(
           "max-w-[80%] rounded-3xl px-4 py-3 text-[15px] leading-relaxed shadow-[var(--shadow-soft)]",
@@ -74,8 +85,12 @@ function MessageBubbleBase({ m, streaming }: Props) {
   );
 }
 
-// Memoized streaming leaf: only the bubble whose content changed re-renders.
+// Memoized streaming leaf: only the bubble whose content or emote-state changed re-renders.
 export const MessageBubble = memo(
   MessageBubbleBase,
-  (a, b) => a.m.id === b.m.id && a.m.content === b.m.content && a.streaming === b.streaming,
+  (a, b) =>
+    a.m.id === b.m.id &&
+    a.m.content === b.m.content &&
+    a.streaming === b.streaming &&
+    a.state === b.state,
 );

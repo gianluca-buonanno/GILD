@@ -57,7 +57,7 @@ def discover() -> list[ModuleManifest]:
         if isinstance(manifest, ModuleManifest):
             found.append(manifest)
         else:
-            log.warning("Module '%s' has no MANIFEST; skipped", info.name)
+            log.warning("Module '%s' has no MANIFEST; skipped", name)
     return _toposort(found)
 
 

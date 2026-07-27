@@ -150,7 +150,13 @@ export function DocInsights({
             {outgoing.map((l) => (
               <button
                 key={l.title}
-                onClick={() => (l.id ? onOpenDoc?.(l.id) : onCreateDoc?.(l.title))}
+                onClick={() =>
+                  l.id
+                    ? l.kind === "source"
+                      ? onOpenRef("imported", l.id, l.title, "")
+                      : onOpenDoc?.(l.id)
+                    : onCreateDoc?.(l.title)
+                }
                 className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[12.5px] hover:bg-[var(--accent-soft)]"
                 title={l.id ? "Open" : "Create this doc"}
               >

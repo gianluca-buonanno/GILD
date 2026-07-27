@@ -63,7 +63,6 @@ def _make_tool(server: str, mtool: Any, session: Any) -> Tool:
         args_model=_MCPArgs,
         handler=handler,
         dangerous=True,
-        reads_only=False,
         requires_approval=True,
         parameters_schema=schema,
     )

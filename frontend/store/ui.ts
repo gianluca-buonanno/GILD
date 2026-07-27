@@ -9,6 +9,8 @@ type UIState = {
   setActiveView: (id: string) => void;
   selectedModel: string | null; // chosen chat model (persisted)
   setSelectedModel: (id: string) => void;
+  aiState: "idle" | "thinking" | "executing"; // drives the brand mark's personality (session only)
+  setAiState: (s: "idle" | "thinking" | "executing") => void;
 };
 
 export const useUI = create<UIState>()(
@@ -21,6 +23,8 @@ export const useUI = create<UIState>()(
       setActiveView: (id) => set({ activeView: id }),
       selectedModel: null,
       setSelectedModel: (id) => set({ selectedModel: id }),
+      aiState: "idle",
+      setAiState: (s) => set((p) => (p.aiState === s ? p : { aiState: s })),
     }),
     {
       name: "gild-ui",

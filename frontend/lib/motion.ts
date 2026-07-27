@@ -6,11 +6,6 @@ export const SNAPPY: Transition = { type: "spring", stiffness: 520, damping: 32,
 /** SMOOTH — large panels/surfaces (no overshoot). */
 export const SMOOTH: Transition = { type: "spring", stiffness: 280, damping: 30 };
 
-export const panelReveal: Variants = {
-  hidden: { opacity: 0, y: 10, scale: 0.985 },
-  show: { opacity: 1, y: 0, scale: 1, transition: SMOOTH },
-};
-
 export const listItem: Variants = {
   hidden: { opacity: 0, y: 8 },
   show: { opacity: 1, y: 0, transition: SNAPPY },

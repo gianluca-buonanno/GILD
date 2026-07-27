@@ -236,8 +236,9 @@ export function DocEditor({
     const href = a.getAttribute("href") || "";
     if (href.startsWith("#wiki=")) {
       e.preventDefault();
-      const r = resolveTitle(decodeURIComponent(href.slice(6)), docs, sources);
-      if (r?.kind === "source") onOpenRef?.("imported", r.id, "", "");
+      const target = decodeURIComponent(href.slice(6));
+      const r = resolveTitle(target, docs, sources);
+      if (r?.kind === "source") onOpenRef?.("imported", r.id, target, "");
       else if (r) onOpenDoc?.(r.id);
     } else if (href.startsWith("#wiki-new=")) {
       e.preventDefault();

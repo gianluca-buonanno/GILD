@@ -115,7 +115,6 @@ async def run_vision(
         return
 
     messages = _build_messages(mode, prompt, img)
-    last_err = ""
     for chosen in candidates:
         got_token = False
         err_msg = None
@@ -133,7 +132,6 @@ async def run_vision(
             err_msg = str(exc)
         if err_msg and not got_token and _is_load_error(err_msg):
             vmodels.mark_broken(chosen)  # broken model, nothing emitted yet — try the next one
-            last_err = err_msg
             continue
         if err_msg:
             yield ErrorFrame(message=f"Vision request failed: {err_msg}", code="provider")

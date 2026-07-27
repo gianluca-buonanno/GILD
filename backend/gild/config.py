@@ -10,11 +10,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GILD_", extra="ignore")
 
-    # Server
-    host: str = "127.0.0.1"
-    port: int = 8000
-    dev: bool = True
-
     # Privacy: the offline kill-switch initial state. Loopback hosts are ALWAYS allowed;
     # when offline is on, the httpx layer refuses any non-loopback request.
     offline: bool = False

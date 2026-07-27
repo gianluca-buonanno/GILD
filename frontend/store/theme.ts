@@ -11,7 +11,6 @@ export type Customization = {
   accent2?: string;
   ink?: string;
   bg?: string; // advanced: base background override
-  glassOpacity?: number; // 0..1 multiplier on glass fills
   blur?: number; // px
   motion?: number; // 0..1 master motion/effect intensity
   density?: number; // 0..1 particle/star/bubble density

@@ -14,11 +14,6 @@ from . import service
 router = APIRouter()
 
 
-@router.get("/hardware")
-async def hardware() -> dict:
-    return await service.get_hardware()
-
-
 @router.get("/scan")
 async def scan() -> dict:
     return await service.get_hardware()

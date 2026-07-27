@@ -5,11 +5,9 @@ import { motion } from "motion/react";
 
 import { AgentPanel } from "@/components/agent/AgentPanel";
 import { ChatPanel } from "@/components/chat/ChatPanel";
-import { ComparePanel } from "@/components/compare/ComparePanel";
 import { CookbookPanel } from "@/components/cookbook/CookbookPanel";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { MemoryPanel } from "@/components/memory/MemoryPanel";
-import { ResearchPanel } from "@/components/research/ResearchPanel";
 import { SystemPanel } from "@/components/system/SystemPanel";
 import { TasksPanel } from "@/components/tasks/TasksPanel";
 import { ScreenSagePanel } from "@/components/vision/ScreenSagePanel";
@@ -27,14 +25,10 @@ function panelFor(view: string) {
       return <CookbookPanel />;
     case "memory":
       return <MemoryPanel />;
-    case "compare":
-      return <ComparePanel />;
     case "documents":
       return <DocumentsPanel />;
     case "tasks":
       return <TasksPanel />;
-    case "research":
-      return <ResearchPanel />;
     case "vision":
       return <ScreenSagePanel />;
     case "voice":

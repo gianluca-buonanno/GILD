@@ -1008,10 +1008,6 @@ textarea {
   contain: layout style;
 }
 
-.glass-strong {
-  background: var(--glass-fill-strong);
-}
-
 /* Specular top-half gloss sheen (hover-gated so it never costs on touch/scroll). */
 .glass::before {
   content: "";
@@ -1083,12 +1079,117 @@ textarea {
   color: var(--accent-2);
 }
 
+/* ── GILD brand mark: the emoting "termling" (see components/brand/GildMark.tsx) ────────────── */
+.gild-mark {
+  overflow: visible;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gild-mark .gm-mouth-idle,
+.gild-mark .gm-mouth-build,
+.gild-mark .gm-eyes-idle,
+.gild-mark .gm-glance,
+.gild-mark .gm-build,
+.gild-mark .gm-dot,
+.gild-mark .gm-scan {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* only the active expression is shown; they cross-fade on state change */
+.gild-mark .gm-face {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.gild-mark[data-state="idle"] .gm-idle {
+  opacity: 1;
+}
+.gild-mark[data-state="thinking"] .gm-think {
+  opacity: 1;
+}
+.gild-mark[data-state="executing"] .gm-build {
+  opacity: 1;
+}
+/* hover shows the happy grin over whatever state it's in, and the whole mark perks up */
+.gild-mark:hover .gm-face {
+  opacity: 0;
+}
+.gild-mark:hover .gm-happy {
+  opacity: 1;
+}
+.gild-mark:hover {
+  transform: translateY(-1px) scale(1.08);
+}
+
+/* idle — terminal cursor blink + an occasional eye blink */
+.gild-mark[data-state="idle"] .gm-mouth-idle {
+  animation: gm-cursor 1.1s steps(1, end) infinite;
+}
+.gild-mark[data-state="idle"] .gm-eyes-idle {
+  animation: gm-blink 4.8s ease-in-out infinite;
+}
+/* thinking — eyes wander/glance up while the … cycles */
+.gild-mark[data-state="thinking"] .gm-glance {
+  animation: gm-glance 2s ease-in-out infinite;
+}
+.gild-mark[data-state="thinking"] .gm-d1 { animation: gm-dots 1.2s ease-in-out infinite; }
+.gild-mark[data-state="thinking"] .gm-d2 { animation: gm-dots 1.2s ease-in-out infinite 0.2s; }
+.gild-mark[data-state="thinking"] .gm-d3 { animation: gm-dots 1.2s ease-in-out infinite 0.4s; }
+/* executing — energetic bob, fast "typing" mouth, and a scanline sweep */
+.gild-mark[data-state="executing"] .gm-build {
+  animation: gm-bob 0.5s ease-in-out infinite;
+}
+.gild-mark[data-state="executing"] .gm-mouth-build {
+  animation: gm-type 0.34s steps(2, end) infinite;
+}
+.gild-mark[data-state="executing"] .gm-scan {
+  animation: gm-scan 1.15s linear infinite;
+}
+
+@keyframes gm-cursor {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0.1; }
+}
+@keyframes gm-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.14); }
+}
+@keyframes gm-glance {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-1.3px, -0.2px); }
+  55% { transform: translate(1.3px, -0.5px); }
+}
+@keyframes gm-dots {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 1; }
+}
+@keyframes gm-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.8px); }
+}
+@keyframes gm-type {
+  0% { opacity: 1; transform: translateX(-0.8px) scaleY(1); }
+  50% { opacity: 0.4; transform: translateX(0.9px) scaleY(0.8); }
+  100% { opacity: 1; transform: translateX(-0.8px) scaleY(1); }
+}
+@keyframes gm-scan {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 0.45; }
+  85% { opacity: 0.45; }
+  100% { transform: translateY(11px); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body::before {
     animation: none;
   }
   * {
     scroll-behavior: auto !important;
+  }
+  /* keep the mark legible + still — the current expression stays, no looping motion */
+  .gild-mark * {
+    animation: none !important;
+  }
+  .gild-mark:hover {
+    transform: none;
   }
 }
 

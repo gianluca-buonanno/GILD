@@ -3,8 +3,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 
+import { GildMark } from "@/components/brand/GildMark";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Menu, Sparkles } from "@/components/icons";
+import { Menu } from "@/components/icons";
 import { BackgroundFX } from "@/components/theme/BackgroundFX";
 import { SMOOTH } from "@/lib/motion";
 import { useUI } from "@/store/ui";
@@ -73,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu />
           </button>
           <div className="flex items-center gap-2 font-semibold text-ink">
-            <Sparkles className="text-accent" />
+            <GildMark className="text-accent" />
             GILD
           </div>
         </GlassPanel>

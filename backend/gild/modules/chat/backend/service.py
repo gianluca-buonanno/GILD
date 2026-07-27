@@ -259,7 +259,7 @@ async def run_chat_stream(
 
         req = ChatRequest(model=model, messages=msgs, options=options or {})
         acc: list[str] = []
-        state = {"assistant_id": None, "persisted": False}
+        state = {"assistant_id": None, "persisted": False, "success": False}
         act = activity.start("chat", label, model)
         started_at = utcnow()  # stamp the answer at generation START so it can't sort after a
         # user turn that arrives while this stream's teardown-persist is still in flight
@@ -271,6 +271,8 @@ async def run_chat_stream(
             text = "".join(acc)
             if not text:
                 return
+            if delete_ids and not state["success"]:
+                return  # failed/aborted regenerate — never replace the old answer with a partial
             async with SessionLocal() as db:
                 for did in delete_ids:  # regenerate succeeded — replace the old answer now
                     old = await db.get(ChatMessage, did)
@@ -285,13 +287,18 @@ async def run_chat_stream(
                 state["assistant_id"] = msg.id
 
         try:
+            errored = False
             async for frame in provider.chat_stream(req):
                 if act.cancelled.is_set():  # stopped from the System cockpit
                     break
                 if frame.type == "token":
                     acc.append(frame.content)
                     act.on_token()
+                elif frame.type == "error":  # providers signal mid-stream failure via an error frame
+                    errored = True
                 yield frame
+            if not errored:  # only a clean stream may replace an old answer on regenerate
+                state["success"] = True
             await _persist_assistant()
             if remember and state["assistant_id"]:
                 # Learn from just the latest exchange in the background (cheap, deduped, single-flight).

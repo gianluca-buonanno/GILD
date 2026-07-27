@@ -76,11 +76,11 @@ def web_tools() -> list[Tool]:
         Tool(
             "web.search",
             "Search the web (DuckDuckGo). Requires network — blocked in Local-only mode.",
-            SearchArgs, _search, reads_only=True, requires_network=True,
+            SearchArgs, _search, requires_network=True,
         ),
         Tool(
             "web.fetch",
             "Fetch a URL and return readable text. Requires network — blocked in Local-only mode.",
-            FetchArgs, _fetch, reads_only=True, requires_network=True,
+            FetchArgs, _fetch, requires_network=True,
         ),
     ]

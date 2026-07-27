@@ -30,7 +30,6 @@ class Tool:
     args_model: type[BaseModel]
     handler: Handler
     dangerous: bool = False
-    reads_only: bool = True
     requires_network: bool = False
     requires_approval: bool = False
     parameters_schema: dict | None = None  # explicit JSON schema (e.g. from an MCP tool)

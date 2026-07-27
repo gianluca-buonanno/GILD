@@ -109,8 +109,8 @@ async def _write(args: WriteArgs, ctx: ToolContext) -> ToolResult:
 
 def fs_tools() -> list[Tool]:
     return [
-        Tool("fs.read", "Read a UTF-8 text file (workspace-relative or absolute path).", ReadArgs, _read, reads_only=True),
-        Tool("fs.list", "List a directory (workspace-relative or absolute path).", ListArgs, _list, reads_only=True),
+        Tool("fs.read", "Read a UTF-8 text file (workspace-relative or absolute path).", ReadArgs, _read),
+        Tool("fs.list", "List a directory (workspace-relative or absolute path).", ListArgs, _list),
         Tool(
             "fs.write",
             "Write a UTF-8 text file (workspace-relative or absolute path; creates parent dirs). "
@@ -118,7 +118,6 @@ def fs_tools() -> list[Tool]:
             WriteArgs,
             _write,
             dangerous=True,
-            reads_only=False,
             requires_approval=True,
         ),
     ]

@@ -3,7 +3,7 @@ import type { Customization } from "@/store/theme";
 import { DEFAULT_THEME, THEME_MAP } from "./themes";
 
 /** Build an rgba() from a #hex (3 or 6 digit) at the given alpha. */
-export function softFromColor(c: string, alpha = 0.16): string {
+function softFromColor(c: string, alpha = 0.16): string {
   const m = c.replace("#", "");
   const hex = m.length === 3 ? m.split("").map((x) => x + x).join("") : m;
   if (hex.length !== 6) return c;

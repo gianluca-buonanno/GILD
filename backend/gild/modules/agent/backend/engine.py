@@ -121,10 +121,6 @@ def resolve_approval(call_id: str, approved: bool, always: bool = False) -> bool
     return False
 
 
-def pending_approvals() -> list[str]:
-    return list(_pending.keys())
-
-
 def deny_pending(owner: str) -> None:
     """Deny this OWNER's waiting approvals (on cancel) — other runs are untouched."""
     for fut, _name, own in _pending.values():

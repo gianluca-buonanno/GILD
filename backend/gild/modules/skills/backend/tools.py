@@ -36,11 +36,9 @@ def skills_tools() -> list[Tool]:
         Tool(
             "skills.list",
             "List saved skills/procedures (pass a task query to get the most relevant ones).",
-            ListArgs, _list, reads_only=True,
-        ),
+            ListArgs, _list),
         Tool(
             "skills.get",
             "Read a saved skill's full step-by-step instructions by slug.",
-            GetArgs, _get, reads_only=True,
-        ),
+            GetArgs, _get),
     ]
