@@ -743,9 +743,21 @@ async def backfill_authored() -> None:
 
 # ── imported sources (files / folders / uploads) ──────────────────────────────
 async def list_sources() -> list[dict]:
+    """Workspace imports. Chat-scoped uploads ("Save to Workspace" off) are deliberately absent."""
     async with SessionLocal() as db:
-        rows = (await db.exec(select(DocSource).order_by(DocSource.created_at.desc()))).all()
+        rows = (
+            await db.exec(
+                select(DocSource).where(DocSource.scope == "").order_by(DocSource.created_at.desc())
+            )
+        ).all()
         return [r.model_dump() for r in rows]
+
+
+async def private_source_ids() -> set[str]:
+    """Sources that must not surface in Workspace search / Ask — chat-scoped uploads."""
+    async with SessionLocal() as db:
+        rows = (await db.exec(select(DocSource.id).where(DocSource.scope != ""))).all()
+    return set(rows)
 
 
 async def add_source_path(app: Any, path_str: str) -> dict:
@@ -763,13 +775,17 @@ async def add_source_path(app: Any, path_str: str) -> dict:
     return {"id": sid, "name": p.name, "status": "indexing"}
 
 
-async def add_uploaded_files(app: Any, files: list[Any]) -> list[dict]:
-    """Stream each uploaded file to BLOBS_DIR (bounded memory + per-file cap), then ingest."""
+async def add_uploaded_files(app: Any, files: list[Any], scope: str = "") -> list[dict]:
+    """Stream each uploaded file to BLOBS_DIR (bounded memory + per-file cap), then ingest.
+
+    ``scope="chat"`` marks the source session-private: indexed and answerable inside the chat that
+    uploaded it, but kept out of the Workspace list and out of global recall.
+    """
     out: list[dict] = []
     for f in files:
         safe = Path(getattr(f, "filename", None) or "upload").name or "upload"
         async with SessionLocal() as db:
-            src = DocSource(name=safe, kind="upload", status="indexing")
+            src = DocSource(name=safe, kind="upload", status="indexing", scope=scope)
             db.add(src)
             await db.commit()
             await db.refresh(src)
@@ -802,7 +818,7 @@ async def add_uploaded_files(app: Any, files: list[Any]) -> list[dict]:
                     s.note = rejected
                     db.add(s)
                     await db.commit()
-            out.append({"id": sid, "name": safe, "status": "error"})
+            out.append({"id": sid, "name": safe, "status": "error", "note": rejected})
             continue
 
         async with SessionLocal() as db:
@@ -924,13 +940,28 @@ async def delete_source(source_id: str) -> None:
 
 # ── unified retrieval ─────────────────────────────────────────────────────────
 async def recall(query: str, k: int = 6) -> list[dict]:
-    fused = await fused_ids(_store, COLLECTION, _fts, query, k)
+    # Over-fetch, then drop chat-private chunks — a session-only upload is indexed in the same
+    # collection but must never answer a Workspace question.
+    private = await private_source_ids()
+    fused = await fused_ids(_store, COLLECTION, _fts, query, k * 2 if private else k)
     if not fused:
         return []
     async with SessionLocal() as db:
         rows = (await db.exec(select(DocChunk).where(DocChunk.id.in_(fused)))).all()
     by_id = {r.id: r for r in rows}
-    return [by_id[cid].model_dump() for cid in fused if cid in by_id]  # preserve RRF ranking
+    hits = [by_id[cid] for cid in fused if cid in by_id]  # preserve RRF ranking
+    if private:
+        hits = [h for h in hits if h.ref_id not in private]
+    return [h.model_dump() for h in hits[:k]]
+
+
+async def fused_chunk_ids(query: str, k: int, over: int = 3) -> list[str]:
+    """Hybrid top-k chunk ids over the shared index, unfiltered.
+
+    For callers that scope results themselves (chat attachments restrict to their own sources)
+    and therefore must not go through ``recall``'s workspace-privacy filter.
+    """
+    return await fused_ids(_store, COLLECTION, _fts, query, k, over)
 
 
 async def search(query: str, k: int = 20) -> list[dict]:

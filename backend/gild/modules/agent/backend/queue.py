@@ -81,7 +81,12 @@ class AgentQueue:
         model: str | None,
         options: dict | None,
         continue_from: str | None = None,
+        task_id: str = "",
+        title: str | None = None,
+        approval: str = "",
     ) -> dict:
+        """Queue a run. `task_id`/`approval` are set when a schedule fires: the execution becomes a
+        normal run (same event log, replay, resume) that simply nobody is sitting in front of."""
         seed_note = ""
         if continue_from:
             async with SessionLocal() as db:
@@ -89,11 +94,13 @@ class AgentQueue:
                 if prior and prior.answer:
                     seed_note = prior.id
         run = AgentRun(
-            title=_title_from(prompt),
+            title=title or _title_from(prompt),
             prompt=prompt,
             model=model,
             options_json=orjson.dumps(options or {}).decode(),
             continue_from=seed_note or None,
+            task_id=task_id,
+            approval=approval,
         )
         async with SessionLocal() as db:
             db.add(run)
@@ -290,7 +297,9 @@ class AgentQueue:
             app=self.app,
             model=run.model or "",
             content=run.prompt,
-            approval="interactive",
+            # A scheduled run has nobody to answer an approval prompt, so it carries its own policy
+            # (auto_approve / auto_deny). Interactive runs keep prompting.
+            approval=run.approval or "interactive",
             options=options,
             act=act,
             steer=handle.steer,

@@ -21,7 +21,7 @@ from gild.log import get_logger
 from gild.net import OfflineBlockedError
 from gild.providers.base import ChatMessage as ProviderMessage
 from gild.providers.base import ChatRequest
-from gild.streaming.schema import DoneFrame, ErrorFrame, Frame
+from gild.streaming.schema import DoneFrame, ErrorFrame, Frame, SourcesFrame
 
 from .models import ChatMessage, ChatSession
 from .personas import get_persona
@@ -29,20 +29,59 @@ from .personas import get_persona
 log = get_logger("gild.chat")
 _bg_tasks: set[asyncio.Task] = set()  # keep strong refs so fire-and-forget distills aren't GC'd
 
-# Regenerate reshaping modifiers (feature 3) → the instruction folded into the system block.
-# Self-contained (the prior answer is truncated out of the regenerate context, so these must NOT
-# reference "your previous answer" — the model can't see it).
+# ── Regenerate reshaping modifiers ───────────────────────────────────────────
+# Every entry is QUANTIFIED. Vague adjectives ("be thorough") produce answers indistinguishable
+# from the default, which is exactly what these used to do. The directive is also emitted as its
+# own system message AFTER the conversation (see _regen_directive) instead of being folded into
+# the leading persona block, where it competed with the persona prompt + recalled memories.
 _MODIFIERS: dict[str, str] = {
-    "shorter": "Answer concisely — just the essentials, no preamble or filler.",
-    "longer": "Give a thorough, detailed, comprehensive answer.",
-    "simpler": "Explain simply and from first principles, assuming little background knowledge.",
-    "formal": "Answer in a formal, professional tone.",
-    "detail": "Answer with extra depth, concrete examples, and specifics.",
+    "shorter": (
+        "Answer in at most 120 words. Lead with the answer itself: no preamble, no restating the "
+        "question, no closing summary. Cut background, caveats and hedging unless they change the "
+        "answer. One tight paragraph, or a handful of short bullets."
+    ),
+    "longer": (
+        "Answer at least three times as long as before, and make the extra length carry real "
+        "content. Organise it under markdown headings: the direct answer first, then background, "
+        "then at least two worked examples, then edge cases and common mistakes. Do not stop at a "
+        "summary while there is still substance to add."
+    ),
+    "simpler": (
+        "Explain from first principles to a smart beginner with no background in this. Assume no "
+        "jargon: define every technical term the first time you use it, lean on concrete everyday "
+        "analogies, and keep sentences short. Prefer a plain walkthrough over formal notation."
+    ),
+    "formal": (
+        "Write in a formal, professional register suitable for a business or academic document. "
+        "Complete sentences in structured paragraphs. No contractions, slang, exclamation marks, "
+        "emoji, or conversational asides. Measured, precise, impersonal."
+    ),
+    "detail": (
+        "Maximise depth and specificity. For every claim, give the reasoning behind it, at least "
+        "one concrete worked example using real values, the edge cases and failure modes, and the "
+        "trade-offs against the alternatives. Quantify anything that can be quantified. Let the "
+        "length follow from the depth — do not compress."
+    ),
 }
 
+# Per-modifier sampling, merged OVER the caller's options (which only carry num_gpu / num_ctx).
+# num_predict is the lever that actually moves answer length on Ollama — the prose directive alone
+# loses to a model's default stopping habit. The temperature bump under "" is what makes a plain
+# re-roll differ from the answer it replaces at all.
+_MODIFIER_OPTIONS: dict[str, dict[str, Any]] = {
+    "": {"temperature": 1.0, "top_p": 0.95},
+    "shorter": {"temperature": 0.4, "num_predict": 400},
+    "longer": {"temperature": 0.8, "num_predict": 3072},
+    "simpler": {"temperature": 0.6, "num_predict": 1536},
+    "formal": {"temperature": 0.4, "num_predict": 1536},
+    "detail": {"temperature": 0.8, "num_predict": 3072},
+}
 
-def _build_system(persona_prompt: str, recalls: list[dict], modifier: str | None) -> str:
-    """Assemble the leading system message from persona + recalled memories + a regen modifier."""
+_PREV_ANSWER_CHARS = 4000  # cap the reference draft so a long answer can't crowd out the history
+
+
+def _build_system(persona_prompt: str, recalls: list[dict]) -> str:
+    """Assemble the leading system message from the persona + recalled memories."""
     parts: list[str] = []
     if persona_prompt and persona_prompt.strip():
         parts.append(persona_prompt.strip())
@@ -53,9 +92,38 @@ def _build_system(persona_prompt: str, recalls: list[dict], modifier: str | None
             # Pinned come first and are bounded upstream (≤12) so this never drops a pinned memory.
             "unless asked):\n" + "\n".join(lines[:20])
         )
-    if modifier:
-        parts.append(modifier)
     return "\n\n".join(parts).strip()
+
+
+def _regen_directive(modifier: str | None, previous: str) -> str:
+    """The trailing system message for a regenerate: the draft being replaced + how to reshape it.
+
+    The previous answer rides along ONLY here, as reference — it is never persisted and never
+    re-enters the stored history, so "shorter"/"longer" finally have something concrete to be
+    shorter or longer *than*, and a plain re-roll can be told not to repeat itself.
+    """
+    parts: list[str] = []
+    prev = (previous or "").strip()
+    if prev:
+        if len(prev) > _PREV_ANSWER_CHARS:
+            prev = prev[:_PREV_ANSWER_CHARS].rstrip() + "\n…(truncated)"
+        parts.append(
+            "You already answered the user's last message once, with the draft below. It is being "
+            "REPLACED: treat it purely as reference, never quote it back, and never mention that an "
+            f"earlier attempt existed.\n\n<previous_answer>\n{prev}\n</previous_answer>"
+        )
+    instruction = _MODIFIERS.get(modifier or "")
+    if instruction:
+        parts.append(
+            "Now answer the same question again, following this instruction exactly. It overrides "
+            "any conflicting tone or length habit from earlier in this conversation.\n" + instruction
+        )
+    elif prev:
+        parts.append(
+            "Now answer the same question again, but genuinely differently: a different opening, a "
+            "different structure, and different examples. Do not reuse the phrasing above."
+        )
+    return "\n\n".join(parts)
 
 
 async def _bg_distill(app: Any, convo: str, sid: str, model: str | None) -> None:
@@ -103,6 +171,11 @@ async def get_messages(session_id: str) -> list[dict]:
 
 
 async def delete_session(session_id: str) -> None:
+    from . import attachments  # local import: attachments pulls in the documents/vector stack
+
+    # Detach first — a chat-private upload is deleted with its chat, a saved one stays in the
+    # Workspace. Doing this before the session row goes keeps the FK satisfied.
+    await attachments.clear_session(session_id)
     async with SessionLocal() as db:
         rows = (
             await db.exec(select(ChatMessage).where(ChatMessage.session_id == session_id))
@@ -181,6 +254,7 @@ async def run_chat_stream(
         delete_ids: list[str] = []  # regenerate: old answer rows, replaced only on SUCCESS
         persona_prompt = ""  # the system prompt actually used this run
         mem_query = ""  # what to recall memories against
+        previous_answer = ""  # regenerate: the draft being replaced, passed as reference only
         if regenerate:
             if not session_id:
                 yield ErrorFrame(message="Nothing to regenerate.", code="bad_request")
@@ -200,6 +274,10 @@ async def run_chat_stream(
                     return
                 # Don't delete yet — a failed regeneration must never lose the old answer.
                 delete_ids = [m.id for m in history[last_user + 1 :]]
+                previous_answer = next(
+                    (m.content for m in reversed(history[last_user + 1 :]) if m.role == "assistant"),
+                    "",
+                )
                 history = history[: last_user + 1]
                 sid = session_id
                 persona_prompt = sess.system_prompt if sess else ""  # frozen persona from the session
@@ -213,7 +291,9 @@ async def run_chat_stream(
                 sid = sess.id
                 if not sess.model:
                     sess.model = model
-                if not session_id:  # brand-new session → name it from the first message
+                # Name the session from its first message. Checking the title (not `session_id`)
+                # matters because attaching a file creates the session before anything is sent.
+                if not session_id or sess.title == "New chat":
                     sess.title = _title_from(content)
                 if persona_prompt_new is not None:  # a persona was chosen — snapshot it onto the session
                     sess.persona_id = persona_id
@@ -233,7 +313,7 @@ async def run_chat_stream(
             mem_query = content
             label = _title_from(content)
 
-        # ── Assemble the leading system message: persona + memories + regen modifier ──
+        # ── Assemble the leading system message: persona + recalled memories ──
         # Pinned memories are ALWAYS in context (that's what pinning means); relevant recalled
         # memories are added only when the Remember toggle is on. Deduped, pinned first.
         recalls: list[dict] = []
@@ -252,12 +332,34 @@ async def run_chat_stream(
                     recalls.append(m)
         except Exception as exc:  # noqa: BLE001 — memory is an enhancement, never fatal
             log.warning("chat memory recall failed: %s", exc)
-        modifier = _MODIFIERS.get(regenerate_modifier or "") if regenerate else None
-        system_text = _build_system(persona_prompt, recalls, modifier)
+        system_text = _build_system(persona_prompt, recalls)
         if system_text:
             msgs = [ProviderMessage(role="system", content=system_text), *msgs]
 
-        req = ChatRequest(model=model, messages=msgs, options=options or {})
+        # ── Attached files ────────────────────────────────────────────────────
+        # Retrieval is scoped to THIS chat's attachments (never the whole workspace) and the block
+        # sits after the conversation, next to the question it answers.
+        cites: list[dict] = []
+        try:
+            from . import attachments
+
+            attach_block, cites = await attachments.context_for(sid, mem_query)
+            if attach_block:
+                msgs = [*msgs, ProviderMessage(role="system", content=attach_block)]
+        except Exception as exc:  # noqa: BLE001 — attachments enrich the answer, never gate it
+            log.warning("chat attachment context failed: %s", exc)
+
+        # The reshape directive goes LAST — after the whole conversation — so it is the most recent
+        # instruction the model sees and outranks the persona's own tone/length habits.
+        opts = dict(options or {})
+        if regenerate:
+            directive = _regen_directive(regenerate_modifier, previous_answer)
+            if directive:
+                msgs = [*msgs, ProviderMessage(role="system", content=directive)]
+            key = regenerate_modifier or ""
+            opts.update(_MODIFIER_OPTIONS.get(key) or _MODIFIER_OPTIONS[""])
+
+        req = ChatRequest(model=model, messages=msgs, options=opts)
         acc: list[str] = []
         state = {"assistant_id": None, "persisted": False, "success": False}
         act = activity.start("chat", label, model)
@@ -288,6 +390,8 @@ async def run_chat_stream(
 
         try:
             errored = False
+            if cites:  # tell the client what [1]/[2] refer to before the answer starts
+                yield SourcesFrame(sources=cites)
             async for frame in provider.chat_stream(req):
                 if act.cancelled.is_set():  # stopped from the System cockpit
                     break

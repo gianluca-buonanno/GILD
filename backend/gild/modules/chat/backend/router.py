@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from gild.streaming.sse import SSE_HEADERS, encode
 
-from . import personas, service
+from . import attachments, personas, service
 
 router = APIRouter()
 
@@ -29,6 +29,10 @@ class StreamBody(BaseModel):
 class CreateSessionBody(BaseModel):
     title: str = "New chat"
     model: str | None = None
+
+
+class SavedBody(BaseModel):
+    saved: bool = True
 
 
 class PersonaBody(BaseModel):
@@ -65,6 +69,39 @@ async def personas_create(body: PersonaBody) -> dict:
 @router.delete("/personas/{persona_id}")
 async def personas_delete(persona_id: str) -> dict:
     return {"ok": await personas.delete_persona(persona_id)}
+
+
+@router.post("/attachments/upload")
+async def attachments_upload(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    session_id: str | None = Form(default=None),
+    save_to_workspace: bool = Form(default=True),
+) -> dict:
+    """Attach files to a chat. Creates the session if the chat hasn't been sent to yet, and
+    returns its id so the client can adopt it."""
+    sid = (session_id or "").strip()
+    if not sid:
+        sid = (await service.create_session())["id"]
+    items = await attachments.attach(request.app, sid, files, saved=save_to_workspace)
+    return {"session_id": sid, "attachments": items}
+
+
+@router.get("/attachments/{session_id}")
+async def attachments_list(session_id: str) -> list[dict]:
+    return await attachments.list_for_session(session_id)
+
+
+@router.post("/attachments/item/{attachment_id}/saved")
+async def attachments_set_saved(attachment_id: str, body: SavedBody) -> dict:
+    """Flip one attachment between "kept in the Workspace" and "this chat only"."""
+    return await attachments.set_saved(attachment_id, body.saved) or {}
+
+
+@router.delete("/attachments/item/{attachment_id}")
+async def attachments_delete(attachment_id: str) -> dict:
+    await attachments.detach(attachment_id)
+    return {"ok": True}
 
 
 @router.get("/sessions")

@@ -23,6 +23,13 @@ class AgentRun(IDModel, table=True):
     error: str | None = None
     answer: str = ""  # the final text answer (for previews + follow-up context)
     continue_from: str | None = None  # prior run id this one follows up on
+    # Set when this run was produced by a schedule (scheduled_tasks.id). A recurring task is just
+    # a run with a trigger, so its executions are first-class runs with the same event log, replay
+    # and resume — not a `last_result` string. Deliberately not a cross-module FK; the run outlives
+    # the schedule if the schedule is deleted. Arrives via the additive auto-migration.
+    task_id: str = Field(default="", index=True)
+    # Approval policy for unattended runs: "" = interactive (a person is watching).
+    approval: str = ""  # "" | auto_approve | auto_deny
 
 
 class AgentEvent(IDModel, table=True):

@@ -20,6 +20,8 @@ def _sse(data: dict) -> bytes:
 
 class RunBody(BaseModel):
     query: str
+    # Append this question to an existing research thread; omit for a fresh one.
+    session_id: str | None = None
 
 
 class IdBody(BaseModel):
@@ -29,7 +31,7 @@ class IdBody(BaseModel):
 @router.post("/run")
 async def run(body: RunBody, request: Request) -> StreamingResponse:
     async def gen():
-        async for ev in service.run_pipeline(request.app, body.query):
+        async for ev in service.run_pipeline(request.app, body.query, body.session_id):
             yield _sse(ev)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
@@ -55,7 +57,19 @@ async def resume(body: IdBody, request: Request) -> StreamingResponse:
 
 @router.get("/list")
 async def list_() -> list[dict]:
+    """Research threads (one entry per session), newest first."""
+    return await service.list_sessions()
+
+
+@router.get("/runs")
+async def runs() -> list[dict]:
+    """Flat list of individual turns — kept for tooling that wants run-level granularity."""
     return await service.list_runs()
+
+
+@router.get("/session/{session_id}")
+async def session(session_id: str) -> dict:
+    return await service.get_session(session_id)
 
 
 @router.get("/get/{run_id}")
@@ -66,4 +80,10 @@ async def get(run_id: str) -> dict:
 @router.post("/delete")
 async def delete(body: IdBody) -> dict:
     await service.delete_run(body.id)
+    return {"ok": True}
+
+
+@router.post("/session/delete")
+async def session_delete(body: IdBody) -> dict:
+    await service.delete_session(body.id)
     return {"ok": True}

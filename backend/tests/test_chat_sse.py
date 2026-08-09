@@ -105,3 +105,65 @@ def test_regenerate_error_preserves_old_answer():
         assert after[0]["content"] == "Complete answer", f"original answer was lost, got {after[0]['content']!r}"
 
         client.delete(f"/api/m/chat/sessions/{sid}")
+
+
+class RecordingProvider(FakeProvider):
+    """Captures every ChatRequest so tests can assert on what the model was actually asked."""
+
+    def __init__(self) -> None:
+        self.requests: list[ChatRequest] = []
+
+    async def chat_stream(self, req: ChatRequest) -> AsyncIterator[Frame]:
+        self.requests.append(req)
+        yield TokenFrame(content="ok")
+        yield UsageFrame(completion_tokens=1)
+
+
+def test_regenerate_modifiers_materially_change_the_request():
+    """Shorter vs Longer must reach the provider as genuinely different asks.
+
+    Output *length* can only be asserted against a real model, so this pins the two levers that
+    produce it: a quantified directive delivered as the LAST message, and a per-modifier
+    num_predict cap. It also pins that the reference draft never leaks into stored history.
+    """
+    from gild.main import app
+
+    with TestClient(app) as client:
+        prov = RecordingProvider()
+        client.app.state.providers._providers["ollama"] = prov
+
+        r1 = client.post("/api/m/chat/stream", json={"content": "explain tcp", "model": "fake"})
+        sid = _session_id(r1.text)
+        assert sid
+
+        def regen(mod: str | None) -> ChatRequest:
+            body = {"session_id": sid, "regenerate": True, "model": "fake"}
+            if mod:
+                body["regenerate_modifier"] = mod
+            client.post("/api/m/chat/stream", json=body)
+            return prov.requests[-1]
+
+        short, long = regen("shorter"), regen("longer")
+
+        # The directive is the final message, not buried in the leading persona block.
+        assert short.messages[-1].role == "system" and long.messages[-1].role == "system"
+        assert "at most 120 words" in short.messages[-1].content
+        assert "three times as long" in long.messages[-1].content
+        assert short.messages[-1].content != long.messages[-1].content
+
+        # Sampling actually differs — this is what moves length in practice.
+        assert short.options["num_predict"] < long.options["num_predict"]
+
+        # The draft being replaced is passed as reference…
+        assert "<previous_answer>" in short.messages[-1].content
+        # …but is never persisted, and regenerate still leaves exactly one answer behind.
+        stored = client.get(f"/api/m/chat/sessions/{sid}/messages").json()
+        assert [m["role"] for m in stored] == ["user", "assistant"]
+        assert "<previous_answer>" not in stored[-1]["content"]
+
+        # A plain re-roll gets no modifier text but is still told to differ, with a hotter sample.
+        plain = regen(None)
+        assert "genuinely differently" in plain.messages[-1].content
+        assert plain.options["temperature"] == 1.0
+
+        client.delete(f"/api/m/chat/sessions/{sid}")

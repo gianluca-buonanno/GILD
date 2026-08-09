@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { bubbleIn } from "@/lib/motion";
 import type { ChatMessage } from "@/lib/streaming/useChatStream";
 
+import { CopyButton } from "./CopyButton";
 import { Markdown } from "./Markdown";
 
 function TypingDots() {
@@ -47,7 +48,7 @@ function MessageBubbleBase({ m, streaming, state = "idle" }: Props) {
       variants={bubbleIn}
       initial="hidden"
       animate="show"
-      className={cn("flex w-full items-start gap-2.5", isUser ? "justify-end" : "justify-start")}
+      className={cn("group flex w-full items-start gap-2.5", isUser ? "justify-end" : "justify-start")}
     >
       {/* the termling speaks: an emoting avatar on every response (thinks/builds while streaming) */}
       {!isUser && (
@@ -59,26 +60,35 @@ function MessageBubbleBase({ m, streaming, state = "idle" }: Props) {
           <GildMark size={20} state={streaming ? state : "idle"} />
         </span>
       )}
-      <div
-        className={cn(
-          "max-w-[80%] rounded-3xl px-4 py-3 text-[15px] leading-relaxed shadow-[var(--shadow-soft)]",
-          isUser ? "rounded-br-md text-white" : "rounded-bl-md border text-ink",
-        )}
-        style={
-          isUser
-            ? { background: "var(--bubble-user)" }
-            : { background: "var(--bubble-ai)", borderColor: "var(--bubble-ai-stroke)" }
-        }
-      >
-        {isUser ? (
-          <p className="whitespace-pre-wrap break-words">{m.content}</p>
-        ) : m.content ? (
-          <>
-            <Markdown content={m.content} />
-            {streaming && <Caret />}
-          </>
-        ) : (
-          <TypingDots />
+      <div className={cn("flex max-w-[80%] flex-col gap-1", isUser ? "items-end" : "items-start")}>
+        <div
+          className={cn(
+            "rounded-3xl px-4 py-3 text-[15px] leading-relaxed shadow-[var(--shadow-soft)]",
+            isUser ? "rounded-br-md text-white" : "rounded-bl-md border text-ink",
+          )}
+          style={
+            isUser
+              ? { background: "var(--bubble-user)" }
+              : { background: "var(--bubble-ai)", borderColor: "var(--bubble-ai-stroke)" }
+          }
+        >
+          {isUser ? (
+            <p className="whitespace-pre-wrap break-words">{m.content}</p>
+          ) : m.content ? (
+            <>
+              <Markdown content={m.content} />
+              {streaming && <Caret />}
+            </>
+          ) : (
+            <TypingDots />
+          )}
+        </div>
+        {/* Copy the finished answer verbatim. Hover-revealed on pointer devices, always shown
+            where hover doesn't exist, and revealed by keyboard focus. */}
+        {!isUser && !streaming && !!m.content && (
+          <div className="pl-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <CopyButton text={m.content} />
+          </div>
         )}
       </div>
     </motion.div>

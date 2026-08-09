@@ -9,9 +9,6 @@ import { CookbookPanel } from "@/components/cookbook/CookbookPanel";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { MemoryPanel } from "@/components/memory/MemoryPanel";
 import { SystemPanel } from "@/components/system/SystemPanel";
-import { TasksPanel } from "@/components/tasks/TasksPanel";
-import { ScreenSagePanel } from "@/components/vision/ScreenSagePanel";
-import { VoicePanel } from "@/components/voice/VoicePanel";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Globe } from "@/components/icons";
 import { getJSON } from "@/lib/api";
@@ -27,12 +24,6 @@ function panelFor(view: string) {
       return <MemoryPanel />;
     case "documents":
       return <DocumentsPanel />;
-    case "tasks":
-      return <TasksPanel />;
-    case "vision":
-      return <ScreenSagePanel />;
-    case "voice":
-      return <VoicePanel />;
     case "system":
       return <SystemPanel />;
     default:

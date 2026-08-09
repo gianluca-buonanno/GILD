@@ -1,17 +1,20 @@
 "use client";
 
-import { ChatIcon, Compare as CompareIcon, Research as ResearchIcon } from "@/components/icons";
+import { ChatIcon, Compare as CompareIcon, Eye, Research as ResearchIcon } from "@/components/icons";
 
-export type ChatMode = "chat" | "research" | "compare";
+export type ChatMode = "chat" | "research" | "compare" | "screen";
 
 const MODES: { id: ChatMode; label: string; Icon: (p: { size?: number }) => React.ReactElement }[] = [
   { id: "chat", label: "Chat", Icon: ChatIcon },
   { id: "research", label: "Research", Icon: ResearchIcon },
   { id: "compare", label: "Compare", Icon: CompareIcon },
+  // Screen Sage is a capture-then-converse surface, so it belongs beside the other conversation
+  // modes rather than in its own sidebar tab.
+  { id: "screen", label: "Screen", Icon: Eye },
 ];
 
-/** Segmented toggle that turns the Chat tab into a Chat / Deep Research / Compare surface — lives in
- *  the bottom control deck next to Regenerate / Follow up / New. */
+/** Segmented toggle that turns the Chat tab into a Chat / Research / Compare / Screen surface —
+ *  lives in its own row above the bottom control deck. */
 export function ModeSwitch({
   mode,
   onChange,

@@ -5,7 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /** Browser text-to-speech ("spoken answers"). Prefers the OS's LOCAL voices so audio is synthesized
  *  on-device — nothing is sent to a cloud TTS service. Uses the standard Web Speech API. */
 export function useSpeech() {
-  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  // Resolved AFTER mount, not during render. Reading `window` while rendering makes this false on
+  // the server and true on the client's first pass, and any caller that hides itself when speech
+  // is unsupported (SpeakToggle returns null) then hydrates into a different tree. Starting false
+  // everywhere keeps the first client render identical to the server's.
+  const [supported, setSupported] = useState(false);
+  useEffect(() => {
+    setSupported(typeof window !== "undefined" && "speechSynthesis" in window);
+  }, []);
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);

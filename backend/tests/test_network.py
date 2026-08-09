@@ -46,3 +46,28 @@ def test_lock_blocks_mode_change():
         # Restore defaults so persisted state doesn't leak into other tests.
         client.post("/api/kernel/network", json={"offline": False})
         client.post("/api/kernel/network/lock", json={"locked": False})
+
+
+def test_cors_allows_local_dev_origins_but_not_the_internet():
+    """`next dev` advertises a LAN URL (http://10.0.0.113:3000) next to localhost. Opening that one
+    used to load the page while every API call failed CORS — which reads as "the backend is down".
+    The server binds loopback only, so permitting local origins costs nothing; foreign ones must
+    still be refused."""
+    from gild.main import app
+
+    allowed = [
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+        "http://10.0.0.113:3000",  # the exact origin that broke
+        "http://192.168.1.50:8000",
+        "http://172.16.4.4:3000",
+    ]
+    refused = ["http://evil.example.com", "https://gild.example.com", "http://10.0.0.113.evil.com"]
+
+    with TestClient(app) as client:
+        for origin in allowed:
+            r = client.get("/api/kernel/modules", headers={"Origin": origin})
+            assert r.headers.get("access-control-allow-origin") == origin, f"{origin} should be allowed"
+        for origin in refused:
+            r = client.get("/api/kernel/modules", headers={"Origin": origin})
+            assert "access-control-allow-origin" not in r.headers, f"{origin} must NOT be allowed"

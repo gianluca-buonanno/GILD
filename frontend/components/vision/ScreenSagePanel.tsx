@@ -1,13 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
+import { ActionPill, SpeakToggle } from "@/components/chat/ChatActions";
+import { CopyButton } from "@/components/chat/CopyButton";
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
-import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Eye, Plus, Send, Stop } from "@/components/icons";
+import { Eye, Plus, Refresh, Send, Stop } from "@/components/icons";
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { getJSON, postJSON } from "@/lib/api";
 import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
@@ -32,7 +33,7 @@ const MODES: { id: SageMode; label: string }[] = [
   { id: "ask", label: "Ask" },
 ];
 
-export function ScreenSagePanel() {
+export function ScreenSagePanel({ switcher }: { switcher?: ReactNode }) {
   const sage = useScreenSage();
   const speech = useSpeech();
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -134,21 +135,12 @@ export function ScreenSagePanel() {
   };
 
   return (
-    <GlassPanel className="flex h-full flex-col overflow-hidden">
+    <>
       <PanelHeader
         icon={Eye}
         title="Screen Sage"
         subtitle="Local vision copilot · only the box you draw ever leaves the screen"
-      >
-        {crop && (
-          <button
-            onClick={startCapture}
-            className="rounded-lg border border-[var(--glass-stroke)] px-2.5 py-1 text-[12px] text-ink hover:bg-[var(--accent-soft)]"
-          >
-            New capture
-          </button>
-        )}
-      </PanelHeader>
+      />
 
       <div className="flex-1 overflow-y-auto p-4">
         {!crop ? (
@@ -278,37 +270,54 @@ export function ScreenSagePanel() {
               </div>
             )}
 
-            {!sage.busy && (sage.answer || speech.supported) && (
-              <ChatActions>
-                {sage.answer && (
-                  <ActionPill onClick={() => run(answerMode)} title="Run this again on the current selection">
-                    ↻ Regenerate
-                  </ActionPill>
-                )}
-                {sage.answer && (
-                  <ActionPill
-                    onClick={() => {
-                      setMode("ask");
-                      promptRef.current?.focus();
-                    }}
-                    title="Ask a follow-up about this selection"
-                  >
-                    ↳ Follow up
-                  </ActionPill>
-                )}
+          </div>
+        )}
+      </div>
+
+      {/* Every control in one row at the bottom — "New capture" used to live here AND in the
+          header; this is now the only one. */}
+      <div className="border-t border-[var(--glass-stroke)] p-3">
+        {switcher}
+        <ControlDeck
+          items={[
+            ...(sage.answer && !sage.busy
+              ? [
+                  {
+                    key: "regenerate",
+                    group: "action" as const,
+                    keep: 100,
+                    node: (
+                      <ActionPill onClick={() => run(answerMode)} title="Run this again on the current selection">
+                        <Refresh size={13} /> Regenerate
+                      </ActionPill>
+                    ),
+                  },
+                  {
+                    key: "copy",
+                    group: "action" as const,
+                    keep: 50,
+                    node: <CopyButton text={sage.answer} variant="pill" label="Copy answer" />,
+                  },
+                ]
+              : []),
+            {
+              key: "capture",
+              group: "action",
+              keep: 90,
+              node: (
                 <ActionPill onClick={startCapture} title="Capture a new region">
                   <Plus size={13} /> New capture
                 </ActionPill>
-                <SpeakToggle speech={speech} />
-              </ChatActions>
-            )}
-          </div>
-        )}
+              ),
+            },
+            { key: "speak", group: "action", keep: 30, node: <SpeakToggle speech={speech} /> },
+          ]}
+        />
       </div>
 
       {overlay && frame && (
         <CaptureOverlay frame={frame} onCancel={() => setOverlay(false)} onConfirm={onConfirm} />
       )}
-    </GlassPanel>
+    </>
   );
 }

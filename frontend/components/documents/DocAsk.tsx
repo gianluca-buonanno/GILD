@@ -2,11 +2,13 @@
 
 import { useRef, useState } from "react";
 
-import { ActionPill, ChatActions, SpeakToggle } from "@/components/chat/ChatActions";
+import { ActionPill, SpeakToggle } from "@/components/chat/ChatActions";
+import { CopyButton } from "@/components/chat/CopyButton";
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { Plus, Research as SearchIcon, Send, Stop } from "@/components/icons";
+import { Plus, Refresh, Research as SearchIcon, Send, Stop } from "@/components/icons";
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { useDocAsk, type AskSource } from "@/lib/streaming/useDocAsk";
 import { useAutoSpeak, useSpeech } from "@/lib/voice/useSpeech";
@@ -93,26 +95,42 @@ export function DocAsk({ onJump }: { onJump: (s: AskSource) => void }) {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
-        {(ask.answer || speech.supported) && !ask.asking && (
-          <ChatActions className="mb-2">
-            {ask.answer && lastQuery && (
-              <ActionPill onClick={() => ask.ask(lastQuery)} title="Re-ask the last question">
-                ↻ Regenerate
-              </ActionPill>
-            )}
-            {ask.answer && (
-              <ActionPill onClick={() => taRef.current?.focus()} title="Ask a follow-up question">
-                ↳ Follow up
-              </ActionPill>
-            )}
-            {ask.answer && (
-              <ActionPill onClick={newQuestion} title="Clear and start a new question">
-                <Plus size={13} /> New question
-              </ActionPill>
-            )}
-            <SpeakToggle speech={speech} />
-          </ChatActions>
-        )}
+        <ControlDeck
+          className="mb-2"
+          items={[
+            ...(ask.answer && lastQuery && !ask.asking
+              ? [
+                  {
+                    key: "regenerate",
+                    group: "action" as const,
+                    keep: 100,
+                    node: (
+                      <ActionPill onClick={() => ask.ask(lastQuery)} title="Re-ask the last question">
+                        <Refresh size={13} /> Regenerate
+                      </ActionPill>
+                    ),
+                  },
+                  {
+                    key: "copy",
+                    group: "action" as const,
+                    keep: 50,
+                    node: <CopyButton text={ask.answer} variant="pill" label="Copy answer" />,
+                  },
+                  {
+                    key: "new",
+                    group: "action" as const,
+                    keep: 90,
+                    node: (
+                      <ActionPill onClick={newQuestion} title="Clear and start a new question">
+                        <Plus size={13} /> New question
+                      </ActionPill>
+                    ),
+                  },
+                ]
+              : []),
+            { key: "speak", group: "action", keep: 30, node: <SpeakToggle speech={speech} /> },
+          ]}
+        />
         <div className="tile flex items-end gap-2 p-2">
           <textarea
             ref={taRef}

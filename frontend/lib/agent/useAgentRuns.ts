@@ -13,6 +13,7 @@ export type AgentRunMeta = {
   error: string | null;
   answer: string;
   continue_from: string | null;
+  task_id?: string; // set when a schedule produced this run
   created_at: string;
   updated_at: string;
 };

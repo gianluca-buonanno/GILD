@@ -8,7 +8,8 @@ import { createPortal } from "react-dom";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Dots, Memory as MemoryIcon, Pencil, Pin, Plus, Research as SearchIcon } from "@/components/icons";
+import { Close, Memory as MemoryIcon, Pencil, Pin, Plus, Research as SearchIcon } from "@/components/icons";
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { IconButton } from "@/components/shell/IconButton";
 import { PanelHeader } from "@/components/shell/PanelHeader";
@@ -171,7 +172,7 @@ function MemCard({ m, onChanged }: { m: Mem; onChanged: () => void }) {
               <Pencil size={14} />
             </button>
             <IconButton onClick={del} aria-label="Delete memory">
-              ✕
+              <Close size={13} />
             </IconButton>
           </div>
         )}
@@ -189,13 +190,7 @@ export function MemoryPanel() {
 
   const [text, setText] = useState("");
   const [filter, setFilter] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuRect, setMenuRect] = useState<{ top: number; right: number } | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["memory-list"] });
 
@@ -220,7 +215,6 @@ export function MemoryPanel() {
     a.download = "gild-memories.json";
     a.click();
     URL.revokeObjectURL(url);
-    setMenuOpen(false);
   };
   const importMem = async (file: File) => {
     try {
@@ -234,25 +228,6 @@ export function MemoryPanel() {
     }
   };
 
-  // menu open/close + outside-click
-  useEffect(() => {
-    if (!menuOpen) return;
-    const r = menuBtnRef.current?.getBoundingClientRect();
-    if (r) setMenuRect({ top: r.bottom + 8, right: window.innerWidth - r.right });
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (menuBtnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
-
   const f = filter.trim().toLowerCase();
   const shown = f ? items.filter((m) => m.text.toLowerCase().includes(f)) : items;
   const pinned = shown.filter((m) => m.pinned);
@@ -260,48 +235,18 @@ export function MemoryPanel() {
 
   return (
     <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <PanelHeader icon={MemoryIcon} title="Memory" subtitle={`${items.length} thing${items.length === 1 ? "" : "s"} GILD remembers about you`}>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          className="hidden"
-          onChange={(e) => e.target.files?.[0] && importMem(e.target.files[0])}
-        />
-        <button
-          ref={menuBtnRef}
-          onClick={() => setMenuOpen((v) => !v)}
-          className="grid h-8 w-8 place-items-center rounded-lg text-ink-soft hover:bg-[var(--glass-fill-strong)] hover:text-ink"
-          aria-label="More"
-        >
-          <Dots size={18} />
-        </button>
-      </PanelHeader>
-
-      {mounted &&
-        createPortal(
-          <AnimatePresence>
-            {menuOpen && menuRect && (
-              <motion.div
-                ref={menuRef}
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={SNAPPY}
-                className="fixed z-[9999] w-44 overflow-hidden rounded-2xl border border-[var(--glass-stroke)] p-1.5 shadow-[var(--shadow-soft)]"
-                style={{ top: menuRect.top, right: menuRect.right, background: "var(--glass-fill-strong)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
-              >
-                <button onClick={() => { fileRef.current?.click(); setMenuOpen(false); }} className="w-full rounded-xl px-3 py-2 text-left text-[13px] text-ink hover:bg-[var(--accent-soft)]">
-                  Import JSON…
-                </button>
-                <button onClick={exportMem} className="w-full rounded-xl px-3 py-2 text-left text-[13px] text-ink hover:bg-[var(--accent-soft)]">
-                  Export all
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
+      <PanelHeader
+        icon={MemoryIcon}
+        title="Memory"
+        subtitle={`${items.length} thing${items.length === 1 ? "" : "s"} GILD remembers about you`}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json"
+        className="hidden"
+        onChange={(e) => e.target.files?.[0] && importMem(e.target.files[0])}
+      />
 
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {/* Add — the hero action */}
@@ -337,7 +282,7 @@ export function MemoryPanel() {
             />
             {filter && (
               <button onClick={() => setFilter("")} className="text-ink-soft hover:text-ink" aria-label="Clear filter">
-                ✕
+                <Close size={13} />
               </button>
             )}
           </div>
@@ -385,6 +330,39 @@ export function MemoryPanel() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Import/Export were a bespoke ⋯ menu in the header. As plain deck buttons they fold into
+          the deck's own overflow when the panel is narrow — one overflow mechanism, not two. */}
+      <div className="border-t border-[var(--glass-stroke)] p-3">
+        <ControlDeck
+          items={[
+            {
+              key: "import",
+              group: "action",
+              keep: 40,
+              node: (
+                <GlassButton
+                  onClick={() => fileRef.current?.click()}
+                  className="h-8 gap-1.5 px-3 text-xs"
+                  title="Import memories from a JSON export"
+                >
+                  Import JSON…
+                </GlassButton>
+              ),
+            },
+            {
+              key: "export",
+              group: "action",
+              keep: 30,
+              node: (
+                <GlassButton onClick={exportMem} className="h-8 gap-1.5 px-3 text-xs" title="Export every memory as JSON">
+                  Export all
+                </GlassButton>
+              ),
+            },
+          ]}
+        />
       </div>
     </GlassPanel>
   );

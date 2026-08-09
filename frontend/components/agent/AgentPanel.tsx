@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 
 import { SpeakToggle } from "@/components/chat/ChatActions";
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Agent as AgentIcon, Plus, Send, Stop } from "@/components/icons";
+import { Agent as AgentIcon, Close, Interject, Plus, Refresh, Send, Stop, Tasks as TasksIcon } from "@/components/icons";
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { PanelHeader } from "@/components/shell/PanelHeader";
+import { AgentSchedules } from "./AgentSchedules";
+import { AgentTodos } from "./AgentTodos";
 import { type AgentRunMeta, useAgentRuns } from "@/lib/agent/useAgentRuns";
 import { type Step, type ToolStep, type Vitals, useAgentRun } from "@/lib/agent/useAgentRun";
 import { useChatModel } from "@/lib/useChatModel";
@@ -178,18 +181,28 @@ function groupSteps(steps: Step[]): { agent: string | null; steps: Step[] }[] {
   return out;
 }
 
-function ModeChip({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+function ModeChip({
+  on,
+  onClick,
+  label,
+  icon: Icon,
+}: {
+  on: boolean;
+  onClick: () => void;
+  label: string;
+  icon: (p: { size?: number; className?: string }) => ReactElement;
+}) {
   return (
     <button
       onClick={onClick}
-      className="rounded-full border px-2.5 py-1 transition-colors"
+      className="inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] transition-colors"
       style={
         on
           ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" }
           : { color: "var(--text-secondary)", borderColor: "var(--glass-stroke)" }
       }
     >
-      {label}
+      <Icon size={13} /> {label}
     </button>
   );
 }
@@ -242,6 +255,12 @@ export function AgentPanel() {
 
   useEffect(() => setMode("auto"), [selectedId, sel?.status]);
 
+  // The Agent tab is now the single home for "work GILD does for me": one-off runs, recurring
+  // schedules (a run with a trigger), and a plain checklist of things YOU do.
+  const [railTab, setRailTab] = useState<"runs" | "schedules" | "todo">("runs");
+  const [taskFilter, setTaskFilter] = useState<string | null>(null);
+  const [seedSchedule, setSeedSchedule] = useState<{ title: string; prompt: string } | null>(null);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true);
   useEffect(() => {
@@ -277,6 +296,10 @@ export function AgentPanel() {
     }
   };
 
+  const visibleRuns = useMemo(
+    () => (taskFilter ? runs.filter((r) => r.task_id === taskFilter) : runs),
+    [runs, taskFilter],
+  );
   const groups = useMemo(() => groupSteps(run.steps), [run.steps]);
   const queuedCount = runs.filter((r) => r.status === "queued").length;
 
@@ -284,23 +307,67 @@ export function AgentPanel() {
     <GlassPanel className="flex h-full overflow-hidden">
       {/* ── Run list / queue rail ─────────────────────────────────────────── */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--glass-stroke)] sm:flex">
-        <div className="flex items-center justify-between border-b border-[var(--glass-stroke)] px-3 py-3">
-          <span className="text-sm font-semibold text-ink">Runs</span>
-          <button
-            onClick={() => {
-              clearedRef.current = true;
-              setSelectedId(null);
-              setMode("new");
-            }}
-            className="grid h-7 w-7 place-items-center rounded-lg border border-[var(--glass-stroke)] text-ink hover:bg-[var(--accent-soft)]"
-            title="New task"
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--glass-stroke)] px-3 py-3">
+          <div
+            className="inline-flex rounded-full border border-[var(--glass-stroke)] p-0.5"
+            style={{ background: "var(--glass-fill-strong)" }}
+            role="tablist"
+            aria-label="Agent section"
           >
-            <Plus size={14} />
-          </button>
+            {([
+              ["runs", "Runs"],
+              ["schedules", "Recurring"],
+              ["todo", "To-do"],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={railTab === id}
+                onClick={() => setRailTab(id)}
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
+                style={
+                  railTab === id
+                    ? { background: "var(--accent-soft)", color: "var(--accent)" }
+                    : { color: "var(--text-secondary)" }
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {railTab === "runs" && (
+            <button
+              onClick={() => {
+                clearedRef.current = true;
+                setSelectedId(null);
+                setMode("new");
+              }}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[var(--glass-stroke)] text-ink hover:bg-[var(--accent-soft)]"
+              title="New task"
+            >
+              <Plus size={14} />
+            </button>
+          )}
         </div>
         <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
-          {runs.length === 0 && <div className="px-2 py-3 text-[12px] text-ink-soft">No runs yet.</div>}
-          {runs.map((r: AgentRunMeta) => (
+          {railTab !== "runs" && (
+            <div className="px-2 py-3 text-[12px] text-ink-soft">
+              {railTab === "schedules" ? "Recurring work is listed on the right." : "Your checklist is on the right."}
+            </div>
+          )}
+          {railTab === "runs" && taskFilter && (
+            <button
+              onClick={() => setTaskFilter(null)}
+              className="mb-1 flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] hover:bg-[var(--accent-soft)]"
+              style={{ color: "var(--accent)" }}
+            >
+              <Close size={11} /> Showing one schedule&apos;s runs — clear
+            </button>
+          )}
+          {railTab === "runs" && visibleRuns.length === 0 && (
+            <div className="px-2 py-3 text-[12px] text-ink-soft">No runs yet.</div>
+          )}
+          {railTab === "runs" && visibleRuns.map((r: AgentRunMeta) => (
             <div
               key={r.id}
               onClick={() => {
@@ -315,8 +382,15 @@ export function AgentPanel() {
               <StatusDot status={r.status} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12.5px] text-ink">{r.title || r.prompt}</div>
-                <div className="text-[10.5px] text-ink-soft">
-                  {r.status} · {fmtTime(r.created_at)}
+                <div className="flex items-center gap-1 text-[10.5px] text-ink-soft">
+                  {r.task_id && (
+                    <span title="Produced by a schedule" className="shrink-0" style={{ color: "var(--accent)" }}>
+                      <Refresh size={9} />
+                    </span>
+                  )}
+                  <span className="truncate">
+                    {r.status} · {fmtTime(r.created_at)}
+                  </span>
                 </div>
               </div>
               <button
@@ -331,7 +405,7 @@ export function AgentPanel() {
                 className="hidden text-[12px] text-ink-soft hover:text-[var(--danger)] group-hover:block"
                 title={r.status === "queued" ? "Remove from queue" : "Delete run"}
               >
-                ✕
+                <Close size={13} />
               </button>
             </div>
           ))}
@@ -345,25 +419,32 @@ export function AgentPanel() {
 
       {/* ── Main column ───────────────────────────────────────────────────── */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <PanelHeader icon={AgentIcon} title="Agent" subtitle="Queued, steerable runs · tools with approval">
-          {sel?.status === "running" && run.vitals && <VitalsBar v={run.vitals} />}
-          <select
-            aria-label="Agent model"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="appearance-none rounded-lg border border-[var(--glass-stroke)] py-1 pl-2.5 pr-6 text-[12px] font-medium text-ink outline-none"
-            style={{ background: "var(--glass-fill-strong)" }}
-          >
-            {(installed.some((m) => m.id === model) ? installed : [{ id: model, name: model }, ...installed]).map(
-              (m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ),
-            )}
-          </select>
-        </PanelHeader>
+        <PanelHeader
+          icon={AgentIcon}
+          title="Agent"
+          subtitle="Runs, schedules & to-dos — everything GILD does for you"
+        />
 
+        {railTab !== "runs" && (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="mx-auto max-w-2xl">
+              {railTab === "schedules" ? (
+                <AgentSchedules
+                  seedPrompt={seedSchedule}
+                  onSeedConsumed={() => setSeedSchedule(null)}
+                  onShowRuns={(taskId) => {
+                    setTaskFilter(taskId);
+                    setRailTab("runs");
+                  }}
+                />
+              ) : (
+                <AgentTodos />
+              )}
+            </div>
+          </div>
+        )}
+
+        {railTab === "runs" && (
         <div
           ref={scrollRef}
           onScroll={() => {
@@ -481,30 +562,108 @@ export function AgentPanel() {
           )}
         </div>
 
+        )}
+
         {/* ── Composer ──────────────────────────────────────────────────────── */}
+        {railTab === "runs" && (
         <div className="border-t border-[var(--glass-stroke)] p-3">
           {submitErr && (
             <div className="mb-2 text-[12px]" style={{ color: "var(--danger)" }}>
               {submitErr}
             </div>
           )}
-          {(sel || speech.supported) && (
-            <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 text-[11.5px]">
-              {sel &&
-                (active ? (
-                  <>
-                    <ModeChip on={effectiveMode === "steer"} onClick={() => setMode("auto")} label="↪ Steer this run" />
-                    <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ Queue new task" />
-                  </>
-                ) : (
-                  <>
-                    <ModeChip on={effectiveMode === "followup"} onClick={() => setMode("auto")} label="↳ Follow up" />
-                    <ModeChip on={effectiveMode === "new"} onClick={() => setMode("new")} label="＋ New task" />
-                  </>
-                ))}
-              <SpeakToggle speech={speech} />
+          {/* Vitals are live telemetry, not a control — they get their own status line above the
+              deck rather than a slot inside it, so the control row stays all-buttons. */}
+          {sel?.status === "running" && run.vitals && (
+            <div className="mb-2 flex justify-center">
+              <VitalsBar v={run.vitals} />
             </div>
           )}
+          <ControlDeck
+            className="mb-2"
+            items={[
+              {
+                key: "model",
+                group: "config",
+                keep: 80,
+                node: (
+                  <select
+                    aria-label="Agent model"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    className="h-8 appearance-none rounded-lg border border-[var(--glass-stroke)] py-1 pl-2.5 pr-6 text-[12px] font-medium text-ink outline-none"
+                    style={{ background: "var(--glass-fill-strong)" }}
+                  >
+                    {(installed.some((m) => m.id === model) ? installed : [{ id: model, name: model }, ...installed]).map(
+                      (m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                ),
+              },
+              ...(sel
+                ? active
+                  ? [
+                      {
+                        key: "steer",
+                        group: "action" as const,
+                        keep: 100,
+                        node: (
+                          <ModeChip icon={Interject} on={effectiveMode === "steer"} onClick={() => setMode("auto")} label="Steer this run" />
+                        ),
+                      },
+                      {
+                        key: "queue-new",
+                        group: "action" as const,
+                        keep: 90,
+                        node: <ModeChip icon={Plus} on={effectiveMode === "new"} onClick={() => setMode("new")} label="Queue new task" />,
+                      },
+                    ]
+                  : [
+                      {
+                        key: "followup",
+                        group: "action" as const,
+                        keep: 100,
+                        node: (
+                          <ModeChip icon={Interject} on={effectiveMode === "followup"} onClick={() => setMode("auto")} label="Follow up" />
+                        ),
+                      },
+                      {
+                        key: "new",
+                        group: "action" as const,
+                        keep: 90,
+                        node: <ModeChip icon={Plus} on={effectiveMode === "new"} onClick={() => setMode("new")} label="New task" />,
+                      },
+                    ]
+                : []),
+              // Turn a run you liked into recurring work without retyping the prompt.
+              ...(sel && !active
+                ? [
+                    {
+                      key: "repeat",
+                      group: "action" as const,
+                      keep: 50,
+                      node: (
+                        <GlassButton
+                          onClick={() => {
+                            setSeedSchedule({ title: sel.title || "Recurring task", prompt: sel.prompt });
+                            setRailTab("schedules");
+                          }}
+                          className="h-8 gap-1.5 px-3 text-xs"
+                          title="Run this on a schedule from now on"
+                        >
+                          <Refresh size={13} /> Repeat this
+                        </GlassButton>
+                      ),
+                    },
+                  ]
+                : []),
+              { key: "speak", group: "action", keep: 30, node: <SpeakToggle speech={speech} /> },
+            ]}
+          />
           <div className="tile flex items-end gap-2 p-2">
             <textarea
               value={input}
@@ -541,6 +700,7 @@ export function AgentPanel() {
             </GlassButton>
           </div>
         </div>
+        )}
       </div>
     </GlassPanel>
   );

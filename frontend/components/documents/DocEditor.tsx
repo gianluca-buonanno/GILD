@@ -12,7 +12,7 @@ import { type MouseEvent as RMouseEvent, useEffect, useMemo, useRef, useState } 
 import { Markdown } from "@/components/chat/Markdown";
 import { MicButton } from "@/components/chat/MicButton";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { Bell, Pin, Sparkles } from "@/components/icons";
+import { Bell, Close, Pencil, Pin, Sparkles } from "@/components/icons";
 import { IconButton } from "@/components/shell/IconButton";
 import { getJSON, postJSON } from "@/lib/api";
 import { type DocLite, resolveTitle, type SourceLite } from "@/lib/documents/graph";
@@ -89,7 +89,10 @@ export function DocEditor({
   const [showInsights, setShowInsights] = useState(false);
   const [useKnowledge, setUseKnowledge] = useState(false);
   const [showTransform, setShowTransform] = useState(false);
-  const [preview, setPreview] = useState(false);
+  // Reading is the default: a document opens rendered, and editing is an explicit choice. Opening
+  // straight into a source editor made every doc look like a file to maintain rather than a thing
+  // to read.
+  const [preview, setPreview] = useState(true);
   const [showRemind, setShowRemind] = useState(false);
   const suggest = useDocSuggest();
   const saveTimer = useRef<number | null>(null);
@@ -134,7 +137,7 @@ export function DocEditor({
         setTitle(d.title ?? "Untitled");
         setSaved(true);
         setShowRemind(false);
-        setPreview(false);
+        setPreview(true); // every doc switch lands in reading mode too
         suggest.reset();
       })
       .catch((e) => {
@@ -212,6 +215,23 @@ export function DocEditor({
     setContent(final);
     suggest.reset();
     setInstruction("");
+  };
+
+  /** Dictate straight into the document: insert at the caret, or append if the editor isn't
+   *  focused yet. Goes through CodeMirror so it lands in undo history like typed text. */
+  const dictateIntoDoc = (text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    const view = cmRef.current?.view;
+    if (!view) {
+      onChange(content ? `${content} ${t}` : t);
+      return;
+    }
+    const { from, to } = view.state.selection.main;
+    const before = view.state.sliceDoc(Math.max(0, from - 1), from);
+    const insert = before && !/\s/.test(before) ? ` ${t}` : t;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length } });
+    view.focus();
   };
 
   const scrollToPos = (pos: number) => {
@@ -402,8 +422,14 @@ export function DocEditor({
             )}
           </div>
           {suggest.suggestion == null && (
-            <GlassButton onClick={() => setPreview((p) => !p)} accent={preview} className="h-8 px-3 text-xs" title="Toggle rendered preview">
-              {preview ? "Edit" : "Preview"}
+            <GlassButton
+              onClick={() => setPreview((p) => !p)}
+              accent={preview}
+              className="h-8 gap-1.5 px-3 text-xs"
+              title={preview ? "Edit this document (or double-click the text)" : "Back to reading"}
+            >
+              {preview ? <Pencil size={13} /> : null}
+              {preview ? "Edit" : "Done"}
             </GlassButton>
           )}
           <GlassButton onClick={openVersions} className="h-8 px-3 text-xs">
@@ -424,12 +450,16 @@ export function DocEditor({
             Export
           </GlassButton>
           <IconButton onClick={del} aria-label="Delete document">
-            ✕
+            <Close size={13} />
           </IconButton>
         </header>
 
         {suggest.suggestion == null && !preview && (
           <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--glass-stroke)] px-3 py-1.5">
+            {/* Dictate into the body, not just into the AI instruction box. */}
+            <span className="mr-1">
+              <MicButton size={9} onText={dictateIntoDoc} />
+            </span>
             {TOOLBAR.map((b) => (
               <button
                 key={b.label}
@@ -445,8 +475,24 @@ export function DocEditor({
 
         {suggest.suggestion == null ? (
           preview ? (
-            <div className="notes-preview min-h-0 flex-1 overflow-auto px-6 py-4 text-[15px] leading-relaxed text-ink" onClick={onPreviewClick}>
-              {content.trim() ? <Markdown content={renderWikiBody(content)} /> : <span className="text-ink-soft">Nothing to preview yet.</span>}
+            <div
+              className="notes-preview min-h-0 flex-1 overflow-auto px-6 py-4 text-[15px] leading-relaxed text-ink"
+              onClick={onPreviewClick}
+              // Double-click anywhere in the body drops into editing — the familiar gesture for
+              // "let me fix this". Links are excluded so following a [[wikilink]] never does it by
+              // accident. (The caret is NOT placed at the clicked word: mapping rendered markdown
+              // back to a source offset needs a source map the Markdown renderer doesn't emit.)
+              onDoubleClick={(e) => {
+                if ((e.target as HTMLElement).closest("a")) return;
+                setPreview(false);
+              }}
+              title="Double-click to edit"
+            >
+              {content.trim() ? (
+                <Markdown content={renderWikiBody(content)} />
+              ) : (
+                <span className="text-ink-soft">This document is empty — choose Edit to start writing.</span>
+              )}
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">

@@ -6,7 +6,7 @@ leaves the machine: requires_network=False and the provider is loopback-only by 
 
 from __future__ import annotations
 
-from gild.kernel.types import ModuleManifest, NavItem
+from gild.kernel.types import ModuleManifest
 
 from .router import router
 
@@ -14,12 +14,6 @@ MANIFEST = ModuleManifest(
     id="vision",
     title="Screen Sage",
     router=router,
-    nav=NavItem(
-        title="Screen Sage",
-        icon="eye",
-        route="/vision",
-        group="Workspace",
-        order=40,
-        requires_network=False,
-    ),
+    # Folded into the Chat tab (Screen mode); router still serves /api/m/vision/*.
+    nav=None,
 )

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { useChat } from "@/store/chat";
 
-export type { ChatMessage, QueuedMsg } from "@/store/chat";
+export type { AnswerSource, ChatMessage, QueuedMsg } from "@/store/chat";
 export type Role = "user" | "assistant";
 
 /**
@@ -18,6 +18,7 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
   const streaming = useChat((s) => s.streaming);
   const error = useChat((s) => s.error);
   const sessionId = useChat((s) => s.sessionId);
+  const sources = useChat((s) => s.sources);
   const queue = useChat((s) => s.queue);
   const queuePaused = useChat((s) => s.queuePaused);
   const personaId = useChat((s) => s.personaId);
@@ -25,11 +26,17 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
 
   const send = useChat((s) => s.send);
   const interject = useChat((s) => s.interject);
+  const enqueue = useChat((s) => s.enqueue);
   const removeQueued = useChat((s) => s.removeQueued);
+  const editQueued = useChat((s) => s.editQueued);
+  const moveQueued = useChat((s) => s.moveQueued);
+  const clearQueue = useChat((s) => s.clearQueue);
+  const pauseQueue = useChat((s) => s.pauseQueue);
   const resumeQueue = useChat((s) => s.resumeQueue);
   const stop = useChat((s) => s.stop);
   const newChat = useChat((s) => s.newChat);
   const loadSession = useChat((s) => s.loadSession);
+  const adoptSession = useChat((s) => s.adoptSession);
   const regenerate = useChat((s) => s.regenerate);
   const setPersona = useChat((s) => s.setPersona);
   const setRemember = useChat((s) => s.setRemember);
@@ -45,17 +52,24 @@ export function useChatStream(model?: string, options?: Record<string, unknown>)
     streaming,
     error,
     sessionId,
+    sources,
     queue,
     queuePaused,
     personaId,
     remember,
     send,
     interject,
+    enqueue,
     removeQueued,
+    editQueued,
+    moveQueued,
+    clearQueue,
+    pauseQueue,
     resumeQueue,
     stop,
     newChat,
     loadSession,
+    adoptSession,
     regenerate,
     setPersona,
     setRemember,

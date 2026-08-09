@@ -77,6 +77,15 @@ class ApprovalRequestFrame(BaseModel):
     agent: str | None = None
 
 
+class SourcesFrame(BaseModel):
+    """Numbered excerpts backing the answer that follows (chat attachments, document ask), so the
+    client can map the model's inline [1]/[2] markers back to real files."""
+
+    type: Literal["sources"] = "sources"
+    sources: list[dict[str, Any]] = []
+    agent: str | None = None
+
+
 class ErrorFrame(BaseModel):
     type: Literal["error"] = "error"
     message: str
@@ -99,6 +108,7 @@ Frame = (
     | ProgressFrame
     | VitalsFrame
     | ApprovalRequestFrame
+    | SourcesFrame
     | ErrorFrame
     | DoneFrame
 )

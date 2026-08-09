@@ -3,17 +3,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Bell, Documents as DocsIcon, Graph as GraphIcon, Library as LibraryIcon, Pin, Plus, Research as SearchIcon, Sparkles } from "@/components/icons";
+import { Bell, Documents as DocsIcon, Graph as GraphIcon, Library as LibraryIcon, Mic, Pin, Plus, Research as SearchIcon, Sparkles } from "@/components/icons";
 import { SelectionRemember } from "@/components/memory/SelectionRemember";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { IconButton } from "@/components/shell/IconButton";
 import { API_BASE, getJSON, postJSON } from "@/lib/api";
 import { buildGraph, type DocLite, filterGraph, focusGraph, resolveTitle, type SourceLite } from "@/lib/documents/graph";
 import type { AskSource } from "@/lib/streaming/useDocAsk";
+import { useVoice } from "@/store/voice";
 
 import { DocAsk } from "./DocAsk";
+import { DocCapture } from "./DocCapture";
 import { DocEditor } from "./DocEditor";
 import { KnowledgeGraph } from "./KnowledgeGraph";
 
@@ -50,6 +53,7 @@ type View =
   | { kind: "empty" }
   | { kind: "editor"; id: string }
   | { kind: "ask" }
+  | { kind: "capture" }  // meeting/lecture capture — folded in from the old Voice tab
   | { kind: "source"; id: string; title: string; path: string; excerpt?: string };
 
 function OriginPill({ origin }: { origin: string }) {
@@ -92,6 +96,7 @@ function FilterToggle({
 export function DocumentsPanel() {
   const qc = useQueryClient();
   const [view, setView] = useState<View>({ kind: "empty" });
+  const recording = useVoice((s) => s.recording); // rail badge when a capture is running elsewhere
 
   const { data: docs = [] } = useQuery({
     queryKey: ["documents"],
@@ -305,6 +310,19 @@ export function DocumentsPanel() {
             <Sparkles size={13} /> Ask
           </GlassButton>
         </div>
+        <div className="flex items-center gap-1.5 border-b border-[var(--glass-stroke)] px-3 py-2">
+          <GlassButton
+            onClick={() => {
+              setMapOpen(false);
+              setView({ kind: "capture" });
+            }}
+            accent={view.kind === "capture" && !mapOpen}
+            className="h-7 flex-1 justify-center gap-1 px-2 text-[11px]"
+            title="Record a meeting or lecture — transcribed locally, saved as a note"
+          >
+            <Mic size={13} /> Capture{recording ? " · live" : ""}
+          </GlassButton>
+        </div>
 
         <div className="flex-1 overflow-y-auto">
           {/* Docs (authored) */}
@@ -473,23 +491,6 @@ export function DocumentsPanel() {
         {/* body */}
         {mapOpen ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--glass-stroke)] px-3 py-2">
-              <div className="field-ring tile flex items-center gap-1.5 px-2 py-1">
-                <SearchIcon size={13} className="text-ink-soft" />
-                <input
-                  value={mapQuery}
-                  onChange={(e) => setMapQuery(e.target.value)}
-                  placeholder="Filter nodes…"
-                  className="w-40 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
-                />
-              </div>
-              <FilterToggle active={focus} onClick={() => setFocus((f) => !f)} disabled={!activeDocId} label="Focus" title="Local graph around the open doc" />
-              <FilterToggle active={showFiles} onClick={() => setShowFiles((v) => !v)} label="Files" title="Include imported files" />
-              <FilterToggle active={showGhosts} onClick={() => setShowGhosts((v) => !v)} label="Unlinked" title="Show not-yet-created [[links]]" />
-              <span className="ml-auto text-[12px] text-ink-soft/70">
-                {mapGraph.nodes.length} nodes · {mapGraph.links.length} links
-              </span>
-            </div>
             <div className="min-h-0 flex-1">
               <KnowledgeGraph
                 nodes={mapGraph.nodes}
@@ -499,7 +500,48 @@ export function DocumentsPanel() {
                 emptyHint="No nodes match. Clear the filters, or link docs with [[wikilinks]] to weave your graph."
               />
             </div>
+            {/* The graph's filters were the one top-side control cluster in Workspace with no
+                bottom counterpart, so they move down. The node filter is a primary input and the
+                counts are status, so both sit beside the deck rather than inside it. */}
+            <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--glass-stroke)] px-3 py-2">
+              <div className="field-ring tile flex items-center gap-1.5 px-2 py-1">
+                <SearchIcon size={13} className="text-ink-soft" />
+                <input
+                  value={mapQuery}
+                  onChange={(e) => setMapQuery(e.target.value)}
+                  placeholder="Filter nodes…"
+                  className="w-40 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
+                />
+              </div>
+              <ControlDeck
+                className="!w-auto flex-1"
+                items={[
+                  {
+                    key: "focus",
+                    keep: 70,
+                    node: (
+                      <FilterToggle active={focus} onClick={() => setFocus((f) => !f)} disabled={!activeDocId} label="Focus" title="Local graph around the open doc" />
+                    ),
+                  },
+                  {
+                    key: "files",
+                    keep: 60,
+                    node: <FilterToggle active={showFiles} onClick={() => setShowFiles((v) => !v)} label="Files" title="Include imported files" />,
+                  },
+                  {
+                    key: "unlinked",
+                    keep: 50,
+                    node: <FilterToggle active={showGhosts} onClick={() => setShowGhosts((v) => !v)} label="Unlinked" title="Show not-yet-created [[links]]" />,
+                  },
+                ]}
+              />
+              <span className="text-[12px] text-ink-soft/70">
+                {mapGraph.nodes.length} nodes · {mapGraph.links.length} links
+              </span>
+            </div>
           </div>
+        ) : view.kind === "capture" ? (
+          <DocCapture onOpenDoc={openDoc} />
         ) : view.kind === "ask" ? (
           <DocAsk onJump={jumpSource} />
         ) : view.kind === "editor" ? (

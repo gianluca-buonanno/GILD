@@ -47,6 +47,13 @@ export type ApprovalRequestFrame = {
   risk?: string | null;
   agent?: string | null;
 };
+export type AnswerSource = {
+  n: number;
+  title: string;
+  source_id?: string;
+  chunk_id?: string;
+};
+export type SourcesFrame = { type: "sources"; sources: AnswerSource[]; agent?: string | null };
 export type ErrorFrame = { type: "error"; message: string; code: string | null; agent?: string | null };
 export type DoneFrame = {
   type: "done";
@@ -63,5 +70,6 @@ export type Frame =
   | ProgressFrame
   | VitalsFrame
   | ApprovalRequestFrame
+  | SourcesFrame
   | ErrorFrame
   | DoneFrame;

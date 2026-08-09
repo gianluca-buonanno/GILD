@@ -7,26 +7,30 @@ import { createPortal } from "react-dom";
 import { GildMark } from "@/components/brand/GildMark";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { Memory as MemoryIcon, Plus, Send, Stop } from "@/components/icons";
+import { ChevronDown, FileIcon, Interject, Paperclip, Plus, Queue as QueueIcon, Refresh, Send, Stop } from "@/components/icons";
 import { SelectionRemember } from "@/components/memory/SelectionRemember";
+import { ControlDeck } from "@/components/shell/ControlDeck";
 import { PanelHeader } from "@/components/shell/PanelHeader";
 import { postJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
 import { useChatStream } from "@/lib/streaming/useChatStream";
+import { useAttachments } from "@/lib/useAttachments";
 import { useChatModel } from "@/lib/useChatModel";
 import { useSpeech } from "@/lib/voice/useSpeech";
 import { useUI } from "@/store/ui";
 
-import { ActionPill, ChatActions, SpeakToggle } from "./ChatActions";
+import { AttachBar } from "./AttachBar";
+import { ActionPill, SpeakToggle } from "./ChatActions";
 import { MicButton } from "./MicButton";
 import { ModeSwitch, type ChatMode } from "./ModeSwitch";
+import { QueueBar } from "./QueueBar";
 import { CompareMode } from "./modes/CompareMode";
 import { ResearchMode } from "./modes/ResearchMode";
+import { ScreenSagePanel } from "@/components/vision/ScreenSagePanel";
 
 import { ChatHistory } from "./ChatHistory";
 import { MessageBubble } from "./MessageBubble";
-import { ModelPicker } from "./ModelPicker";
-import { PersonaPicker } from "./PersonaPicker";
+import { SessionSettings } from "./SessionSettings";
 
 const EXAMPLE_POOL = [
   "Explain quantum entanglement simply",
@@ -93,17 +97,24 @@ export function ChatPanel() {
     streaming,
     error,
     sessionId,
+    sources,
     queue,
     queuePaused,
     personaId,
     remember,
     send,
     interject,
+    enqueue,
     removeQueued,
+    editQueued,
+    moveQueued,
+    clearQueue,
+    pauseQueue,
     resumeQueue,
     stop,
     newChat,
     loadSession,
+    adoptSession,
     regenerate,
     setPersona,
     setRemember,
@@ -147,6 +158,18 @@ export function ChatPanel() {
   useEffect(() => setExamples(pick(EXAMPLE_POOL, 4)), []);
   const [distillMsg, setDistillMsg] = useState<string | null>(null);
   const [distilling, setDistilling] = useState(false);
+
+  // ── attached files: chat with a document (scoped RAG over the Documents index) ──
+  const attach = useAttachments(sessionId, adoptSession);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0); // child enter/leave events would otherwise flicker the overlay
+
+  // Imports land in the Workspace by default; each chip can be flipped to chat-only afterwards.
+  const takeFiles = (list: FileList | null | undefined) => {
+    const files = Array.from(list ?? []);
+    if (files.length) void attach.upload(files, true);
+  };
 
   // ── voice: push-to-talk mic + spoken replies (all local) ──────────────────
   const speech = useSpeech();
@@ -240,6 +263,14 @@ export function ChatPanel() {
     send(v);
   };
 
+  // Explicitly stack a message instead of sending it — available whether or not GILD is busy.
+  const queueIt = () => {
+    const v = input.trim();
+    if (!v) return;
+    setInput("");
+    enqueue(v);
+  };
+
   const doInterject = () => {
     const v = input.trim();
     if (!v) return;
@@ -251,7 +282,7 @@ export function ChatPanel() {
   const last = messages[messages.length - 1];
   const canRegenerate = !streaming && !!sessionId && !!last;
   const isAssistantLast = last?.role === "assistant";
-  const regenLabel = isAssistantLast ? "↻ Regenerate" : "↻ Retry";
+  const regenLabel = isAssistantLast ? "Regenerate" : "Retry";
   const REGEN_MODS: { key: string; label: string }[] = [
     { key: "shorter", label: "Shorter" },
     { key: "longer", label: "Longer" },
@@ -274,35 +305,47 @@ export function ChatPanel() {
         <CompareMode switcher={switcher} />
       </GlassPanel>
     );
+  if (mode === "screen")
+    return (
+      <GlassPanel className="flex h-full flex-col overflow-hidden">
+        <ScreenSagePanel switcher={switcher} />
+      </GlassPanel>
+    );
 
   return (
-    <GlassPanel className="flex h-full flex-col overflow-hidden">
-      <PanelHeader icon={GildMark} title="Chat" subtitle="Local · private">
-        <ModelPicker />
-        <PersonaPicker value={mounted ? personaId : "persona-default"} onChange={setPersona} />
-        <button
-          onClick={() => setRemember(!remember)}
-          title="Memory-aware chat: recall relevant memories about you and learn new facts automatically"
-          className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors"
-          style={
-            mounted && remember
-              ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" }
-              : { borderColor: "var(--glass-stroke)", color: "var(--text-secondary)" }
-          }
+    <GlassPanel
+      className="relative flex h-full flex-col overflow-hidden"
+      onDragEnter={(e: React.DragEvent) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e: React.DragEvent) => {
+        if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(e: React.DragEvent) => {
+        if (!e.dataTransfer?.files?.length) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        takeFiles(e.dataTransfer.files);
+      }}
+    >
+      {dragging && (
+        <div
+          className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed"
+          style={{ borderColor: "var(--accent)", background: "var(--accent-soft)" }}
         >
-          Remember{mounted && remember ? " · on" : ""}
-        </button>
-        {distillMsg && <span className="text-[11px] text-ink-soft">{distillMsg}</span>}
-        <GlassButton
-          onClick={distill}
-          disabled={!sessionId || streaming || distilling}
-          title="Distill this chat into long-term memory now"
-          className="h-8 gap-1.5 px-3 text-xs"
-        >
-          <MemoryIcon size={15} /> {distilling ? "Saving…" : "Save to memory"}
-        </GlassButton>
-        <ChatHistory currentId={sessionId} onLoad={loadSession} />
-      </PanelHeader>
+          <span className="flex items-center gap-2 text-[14px] font-medium text-ink">
+            <FileIcon size={18} /> Drop files to chat about them
+          </span>
+        </div>
+      )}
+      <PanelHeader icon={GildMark} title="Chat" subtitle="Local · private" />
 
       <SelectionRemember scopeRef={scrollRef} source="chat" />
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
@@ -326,6 +369,21 @@ export function ChatPanel() {
             ))}
           </AnimatePresence>
         )}
+        {sources.length > 0 && (
+          <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-soft">
+            <span>Answered from</span>
+            {sources.map((s) => (
+              <span
+                key={`${s.n}-${s.chunk_id ?? s.title}`}
+                className="rounded-full px-2 py-0.5 text-ink"
+                style={{ background: "var(--accent-soft)" }}
+                title={`Cited as [${s.n}]`}
+              >
+                [{s.n}] {s.title}
+              </span>
+            ))}
+          </div>
+        )}
         {error && (
           <div className="mx-auto w-fit rounded-full bg-rose-500/15 px-4 py-2 text-sm text-rose-300">
             {error}
@@ -334,87 +392,144 @@ export function ChatPanel() {
       </div>
 
       <div className="border-t border-[var(--glass-stroke)] p-3">
-        {queue.length > 0 && (
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-ink-soft">Up next:</span>
-            {queue.map((q, i) => (
-              <span
-                key={q.id}
-                className="flex max-w-[260px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-ink"
-                style={{ background: "var(--accent-soft)" }}
-                title={q.text}
-              >
-                <span className="text-[10px] text-ink-soft">{i + 1}</span>
-                <span className="truncate">{q.text}</span>
-                <button
-                  onClick={() => removeQueued(q.id)}
-                  className="text-ink-soft hover:text-[var(--danger)]"
-                  aria-label="Remove from queue"
-                >
-                  ✕
-                </button>
-              </span>
-            ))}
-            {queuePaused && !streaming && (
-              <button
-                onClick={resumeQueue}
-                className="rounded-full border px-2.5 py-1 text-[12px]"
-                style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
-              >
-                ▶ Resume queue
-              </button>
-            )}
-          </div>
-        )}
+        <QueueBar
+          queue={queue}
+          paused={queuePaused}
+          streaming={streaming}
+          onRemove={removeQueued}
+          onEdit={editQueued}
+          onMove={moveQueued}
+          onClear={clearQueue}
+          onPause={pauseQueue}
+          onResume={resumeQueue}
+        />
+        <AttachBar
+          items={attach.items}
+          rejected={attach.rejected}
+          onRemove={attach.remove}
+          onSetSaved={attach.setSaved}
+          onDismissRejected={attach.dismissRejected}
+        />
         {switcher}
-        {mounted && (
-          <ChatActions className="mb-2">
-            {canRegenerate && (
-              <div ref={regenMenuRef} className="relative inline-flex items-center">
-                <button
-                  onClick={() => {
-                    setRegenMenu(false);
-                    regenerate();
-                  }}
-                  className={`inline-flex items-center border border-[var(--glass-stroke)] px-3 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${isAssistantLast ? "rounded-l-full border-r-0" : "rounded-full"}`}
-                  title={isAssistantLast ? "Delete this answer and generate a new one" : "Retry — generate an answer for your last message"}
-                >
-                  {regenLabel}
-                </button>
-                {isAssistantLast && (
-                  <button
-                    onClick={() => {
-                      if (regenMenu) setRegenMenu(false);
-                      else {
-                        placeRegen();
-                        setRegenMenu(true);
-                      }
-                    }}
-                    className="rounded-r-full border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
-                    title="Regenerate with a different style"
-                    aria-label="Regenerate options"
-                  >
-                    ▾
-                  </button>
-                )}
-              </div>
-            )}
-            {isAssistantLast && !streaming && (
-              <ActionPill onClick={() => taRef.current?.focus()} title="Continue the conversation">
-                ↳ Follow up
-              </ActionPill>
-            )}
-            <ActionPill onClick={newChat} title="Start a new chat">
-              <Plus size={13} /> New chat
-            </ActionPill>
-            <SpeakToggle speech={speech} mounted={mounted} />
-          </ChatActions>
-        )}
+        {/* The deck itself renders on the server so the layout doesn't shift after hydration;
+            only the values that come from persisted prefs are gated on `mounted`. */}
+        <ControlDeck
+          className="mb-2"
+          items={[
+              {
+                // Model + persona + memory, behind one chip. Four separate controls here were the
+                // bulk of the deck's clutter.
+                key: "session",
+                group: "config",
+                keep: 80,
+                node: (
+                  <SessionSettings
+                    personaId={personaId}
+                    onPersona={setPersona}
+                    remember={remember}
+                    onRemember={setRemember}
+                    onDistill={distill}
+                    distilling={distilling}
+                    canDistill={!!sessionId && !streaming && !distilling}
+                    distillMsg={distillMsg}
+                    mounted={mounted}
+                  />
+                ),
+              },
+              {
+                key: "history",
+                group: "config",
+                keep: 60,
+                node: <ChatHistory currentId={sessionId} onLoad={loadSession} />,
+              },
+              ...(canRegenerate
+                ? [
+                    {
+                      key: "regenerate",
+                      group: "action" as const,
+                      keep: 100,
+                      node: (
+                        <div ref={regenMenuRef} className="relative inline-flex items-center">
+                          <button
+                            onClick={() => {
+                              setRegenMenu(false);
+                              regenerate();
+                            }}
+                            className={`inline-flex items-center gap-1.5 border border-[var(--glass-stroke)] px-3 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink ${isAssistantLast ? "rounded-l-full border-r-0" : "rounded-full"}`}
+                            title={isAssistantLast ? "Delete this answer and generate a new one" : "Retry — generate an answer for your last message"}
+                          >
+                            <Refresh size={13} /> {regenLabel}
+                          </button>
+                          {isAssistantLast && (
+                            <button
+                              onClick={() => {
+                                if (regenMenu) setRegenMenu(false);
+                                else {
+                                  placeRegen();
+                                  setRegenMenu(true);
+                                }
+                              }}
+                              className="grid place-items-center rounded-r-full border border-[var(--glass-stroke)] px-1.5 py-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-ink"
+                              title="Regenerate with a different style"
+                              aria-label="Regenerate options"
+                            >
+                              <ChevronDown size={13} />
+                            </button>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
+              {
+                key: "new",
+                group: "action",
+                keep: 90,
+                node: (
+                  <ActionPill onClick={newChat} title="Start a new chat">
+                    <Plus size={13} /> New chat
+                  </ActionPill>
+                ),
+              },
+              {
+                key: "speak",
+                group: "action",
+                keep: 40,
+                // SpeakToggle renders null where speech synthesis is unsupported; the deck
+                // measures that as zero width, so it costs nothing to always list it.
+                node: <SpeakToggle speech={speech} />,
+              },
+            ]}
+        />
         <div className="tile flex items-end gap-2 p-2">
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              takeFiles(e.target.files);
+              e.target.value = ""; // let the same file be picked again after removal
+            }}
+          />
+          <GlassButton
+            onClick={() => fileRef.current?.click()}
+            disabled={attach.busy}
+            aria-label="Attach files"
+            title="Attach files — PDFs, Word, Excel, PowerPoint, text, images and more. You can also drag them in or paste them."
+          >
+            <Paperclip />
+          </GlassButton>
           <textarea
             ref={taRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              if (e.clipboardData?.files?.length) {
+                e.preventDefault();
+                takeFiles(e.clipboardData.files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -422,10 +537,24 @@ export function ChatPanel() {
               }
             }}
             rows={1}
-            placeholder={streaming ? "Type the next message — Enter queues it…" : "Message GILD…"}
+            placeholder={
+              streaming
+                ? "Type the next message — Enter queues it…"
+                : attach.items.length
+                  ? "Ask about the attached files…"
+                  : "Message GILD…"
+            }
             className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-ink-soft/60"
           />
           <MicButton onText={dictate} />
+          <GlassButton
+            onClick={queueIt}
+            disabled={!input.trim()}
+            aria-label="Add to queue"
+            title="Queue this message — it runs after everything already queued"
+          >
+            <QueueIcon />
+          </GlassButton>
           {streaming && (
             <GlassButton
               onClick={doInterject}
@@ -434,7 +563,7 @@ export function ChatPanel() {
               title="Interject: stop the current answer and send this right now (the partial answer is kept)"
               className="h-10 px-3 text-[13px]"
             >
-              ↪ Interject
+              <Interject size={15} /> Interject
             </GlassButton>
           )}
           {streaming && (

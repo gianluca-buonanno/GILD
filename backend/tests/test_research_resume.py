@@ -81,3 +81,87 @@ async def test_resume_from_checkpoint_synthesizes():
     assert got and got["run"]["status"] == "done"
     assert "Local AI is great" in got["run"]["report"]
     await service.delete_run(rid)
+
+
+# ── threading: a follow-up continues the session instead of starting over ─────
+class _Result:
+    def __init__(self, output, ok=True, error=""):
+        self.ok, self.output, self.error = ok, output, error
+
+
+class _Tool:
+    def __init__(self, handler):
+        self.handler = handler
+
+    @staticmethod
+    def args_model(**kw):
+        return types.SimpleNamespace(**kw)
+
+
+class _ThreadProvider:
+    """Answers the planner with a JSON array and synthesis with a report, recording both."""
+
+    id = "ollama"
+
+    def __init__(self) -> None:
+        self.requests = []
+
+    async def chat_stream(self, req):
+        self.requests.append(req)
+        if "JSON array" in req.messages[0].content:
+            yield TokenFrame(content='["battery chemistry"]')
+        else:
+            yield TokenFrame(content="Report body [1].")
+
+
+def _thread_app(prov):
+    async def search(args, ctx):
+        return _Result([{"url": f"http://src/{args.query.replace(' ', '-')}", "title": args.query}])
+
+    async def fetch(args, ctx):
+        return _Result({"text": f"contents of {args.url}"})
+
+    registry = {"web.search": _Tool(search), "web.fetch": _Tool(fetch)}
+    provs = types.SimpleNamespace(get=lambda _: prov, default=lambda: prov)
+    return types.SimpleNamespace(
+        state=types.SimpleNamespace(providers=provs, tools=types.SimpleNamespace(get=registry.get))
+    )
+
+
+async def test_followup_continues_the_same_session():
+    await init_db()
+    prov = _ThreadProvider()
+    app = _thread_app(prov)
+
+    first = [ev async for ev in service.run_pipeline(app, "how do EV batteries work")]
+    start = next(ev for ev in first if ev["type"] == "run")
+    sid = start["session_id"]
+    assert start["turn"] == 0
+
+    prov.requests.clear()
+    second = [ev async for ev in service.run_pipeline(app, "what about its downsides?", sid)]
+    follow = next(ev for ev in second if ev["type"] == "run")
+    assert follow["session_id"] == sid, "a follow-up must stay in the same session"
+    assert follow["turn"] == 1
+
+    # Both the planner and the synthesizer saw the earlier turn.
+    plan_req, synth_req = prov.requests[0], prov.requests[-1]
+    assert "how do EV batteries work" in plan_req.messages[-1].content
+    assert "EARLIER IN THIS THREAD" in synth_req.messages[-1].content
+    assert "Report body" in synth_req.messages[-1].content
+
+    # The first turn's source was carried forward rather than re-fetched.
+    assert any(
+        ev["type"] == "step" and "Carrying" in ev.get("title", "") for ev in second
+    ), "expected earlier sources to be carried into the follow-up"
+
+    thread = await service.get_session(sid)
+    assert [t["query"] for t in thread["turns"]] == [
+        "how do EV batteries work",
+        "what about its downsides?",
+    ]
+    listing = [s for s in await service.list_sessions() if s["id"] == sid]
+    assert listing and listing[0]["turns"] == 2 and listing[0]["title"] == "how do EV batteries work"
+
+    await service.delete_session(sid)
+    assert (await service.get_session(sid))["turns"] == []

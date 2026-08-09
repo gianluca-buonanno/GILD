@@ -17,12 +17,14 @@ from sqlmodel import select
 from gild.config import get_settings
 from gild.db.base import utcnow
 from gild.db.engine import SessionLocal
+from gild.log import get_logger
 from gild.notify import deliver
 from gild.providers.base import ChatMessage, ChatRequest
 
 from .models import ScheduledTask, Todo
 
 settings = get_settings()
+log = get_logger("gild.tasks")
 
 
 # ── Todos ─────────────────────────────────────────────────────────────────
@@ -136,6 +138,14 @@ async def delete_task(app: Any, task_id: str) -> None:
 
 
 async def run_task(app: Any, task_id: str) -> str:
+    """Fire one execution of a schedule.
+
+    Agent-mode executions are handed to the agent queue as a real ``AgentRun`` tagged with this
+    task's id, so they get the full event log, replay and resume that interactive runs get — a
+    scheduled task is an agent run with a trigger, not a second execution path. Chat-mode tasks
+    are a plain completion with no tools, so they stay inline and are recorded as a finished run
+    for a uniform history.
+    """
     async with SessionLocal() as db:
         task = await db.get(ScheduledTask, task_id)
     if not task:
@@ -143,9 +153,30 @@ async def run_task(app: Any, task_id: str) -> str:
     provider = app.state.providers.get("ollama") or app.state.providers.default()
     if provider is None:
         return ""
+
+    if task.mode == "agent":
+        queue = getattr(app.state, "agent_queue", None)
+        if queue is not None:
+            await queue.enqueue(
+                task.prompt,
+                None,
+                None,
+                task_id=task.id,
+                title=task.title,
+                approval="auto_approve" if task.auto_approve else "auto_deny",
+            )
+            async with SessionLocal() as db:
+                t = await db.get(ScheduledTask, task_id)
+                if t:
+                    t.last_run = utcnow()
+                    t.last_result = "(queued as an agent run)"
+                    db.add(t)
+                    await db.commit()
+            return ""  # the queue owns the result, notification and event log from here
+
     try:
         if task.mode == "agent":
-            result = await _run_agent_task(app, task)
+            result = await _run_agent_task(app, task)  # no queue (tests/headless) — inline fallback
         else:
             req = ChatRequest(
                 model=settings.default_model, messages=[ChatMessage(role="user", content=task.prompt)]
@@ -164,7 +195,24 @@ async def run_task(app: Any, task_id: str) -> str:
             t2.last_run = utcnow()
             t2.last_result = result
             db.add(t2)
-            await db.commit()
+        # Record the execution as a finished run so every schedule has one uniform history in the
+        # Agent tab. A chat-mode task has no steps, so there's no event log to attach — the answer
+        # is the whole story.
+        try:
+            from gild.modules.agent.backend.models import AgentRun
+
+            db.add(
+                AgentRun(
+                    title=task.title,
+                    prompt=task.prompt,
+                    status="done",
+                    answer=result,
+                    task_id=task.id,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 — history is a nicety, never fail the task for it
+            log.warning("could not record task execution as a run: %s", exc)
+        await db.commit()
     await deliver(app, f"✅ {task.title}", result, task.channel, source="task")
     return result
 

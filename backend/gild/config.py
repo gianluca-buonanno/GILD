@@ -27,6 +27,17 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
         "http://localhost:3000",
     ]
+    # …plus any loopback or private-LAN origin on any port. `next dev` advertises a Network URL
+    # (e.g. http://10.0.0.113:3000) alongside localhost, and opening THAT made every API call fail
+    # CORS while the page itself loaded fine — which looks like "the backend is down" rather than
+    # "this origin is rejected". The server binds 127.0.0.1 only, so nothing off-machine can reach
+    # it regardless of what this permits; widening the origin list adds no real exposure.
+    cors_origin_regex: str = (
+        r"^http://("
+        r"localhost|127\.\d+\.\d+\.\d+|\[::1\]|"
+        r"10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+"
+        r")(:\d+)?$"
+    )
 
 
 @lru_cache

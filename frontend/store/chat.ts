@@ -8,6 +8,8 @@ import { parseSSE } from "@/lib/streaming/parseSSE";
 
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string };
 export type QueuedMsg = { id: string; text: string };
+/** What the model's inline [1]/[2] markers refer to, when attached files fed the answer. */
+export type AnswerSource = { n: number; title: string; source_id?: string; chunk_id?: string };
 
 let _seq = 0;
 const tmpId = () => `tmp-${_seq++}`;
@@ -16,12 +18,20 @@ const tmpId = () => `tmp-${_seq++}`;
  * The chat engine lives at MODULE level (not in a component), so an in-flight answer and the
  * message queue survive tab switches — the panel just re-subscribes. Tokens are rAF-batched
  * (with a timeout fallback for hidden tabs) exactly like the old hook.
+ *
+ * The QUEUE is a first-class surface: messages can be stacked at any time (idle or streaming),
+ * reordered, edited and paused, and each one dispatches as a normal turn — so a queued
+ * "make it three paragraphs" sees the answer it is refining. It is deliberately NOT persisted
+ * to storage: reloading the app should never fire off messages queued in a previous run.
  */
 type ChatStore = {
   messages: ChatMessage[];
   streaming: boolean;
   error: string | null;
   sessionId: string | null;
+  // Citations for the answer currently on screen. Not persisted — the attachment chips are the
+  // durable record of what a chat can see.
+  sources: AnswerSource[];
   queue: QueuedMsg[];
   queuePaused: boolean;
   model: string | undefined;
@@ -34,11 +44,18 @@ type ChatStore = {
   setRemember: (v: boolean) => void;
   send: (text: string) => void;
   interject: (text: string) => void;
+  enqueue: (text: string) => void;
   removeQueued: (id: string) => void;
+  editQueued: (id: string, text: string) => void;
+  moveQueued: (id: string, dir: "up" | "down") => void;
+  clearQueue: () => void;
+  pauseQueue: () => void;
   resumeQueue: () => void;
   stop: () => void;
   newChat: () => void;
   loadSession: (id: string, msgs: ChatMessage[], personaId?: string | null) => void;
+  /** Adopt a session created out-of-band (attaching a file starts one before any message). */
+  adoptSession: (id: string) => void;
   regenerate: (modifier?: string) => void;
 };
 
@@ -85,7 +102,7 @@ async function dispatch(text: string | null, regenerate = false, regenerateModif
   const st = useChat.getState();
   if (st.streaming) return;
 
-  useChat.setState({ error: null, streaming: true });
+  useChat.setState({ error: null, streaming: true, sources: [] });
   const aid = tmpId();
   assistantId = aid;
 
@@ -132,6 +149,8 @@ async function dispatch(text: string | null, regenerate = false, regenerateModif
       if (frame.type === "token") {
         buf += frame.content;
         scheduleFlush();
+      } else if (frame.type === "sources") {
+        useChat.setState({ sources: frame.sources ?? [] });
       } else if (frame.type === "error") {
         useChat.setState({ error: frame.message });
       } else if (frame.type === "done") {
@@ -199,6 +218,7 @@ export const useChat = create<ChatStore>()(
       streaming: false,
       error: null,
       sessionId: null,
+      sources: [],
       queue: [],
       queuePaused: false,
       model: undefined,
@@ -236,7 +256,37 @@ export const useChat = create<ChatStore>()(
     }
   },
 
+  // Explicitly stack a message for later — works whether or not something is streaming. The
+  // trailing maybeAdvance is what makes a queue built while idle start running on its own; it
+  // no-ops while a stream is in flight or the queue is paused.
+  enqueue: (text) => {
+    const t = text.trim();
+    if (!t) return;
+    set((s) => ({ queue: [...s.queue, { id: tmpId(), text: t }] }));
+    maybeAdvance();
+  },
+
   removeQueued: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
+
+  editQueued: (id, text) => {
+    const t = text.trim();
+    if (!t) return;
+    set((s) => ({ queue: s.queue.map((q) => (q.id === id ? { ...q, text: t } : q)) }));
+  },
+
+  moveQueued: (id, dir) =>
+    set((s) => {
+      const i = s.queue.findIndex((q) => q.id === id);
+      const j = i + (dir === "up" ? -1 : 1);
+      if (i < 0 || j < 0 || j >= s.queue.length) return {};
+      const next = [...s.queue];
+      [next[i], next[j]] = [next[j], next[i]];
+      return { queue: next };
+    }),
+
+  clearQueue: () => set({ queue: [] }),
+
+  pauseQueue: () => set({ queuePaused: true }),
 
   resumeQueue: () => {
     set({ queuePaused: false });
@@ -248,10 +298,12 @@ export const useChat = create<ChatStore>()(
     abortCtrl?.abort();
   },
 
-  newChat: () => hardReset({ sessionId: null, messages: [] }),
+  newChat: () => hardReset({ sessionId: null, messages: [], sources: [] }),
+
+  adoptSession: (id) => set((s) => (s.sessionId ? {} : { sessionId: id })),
 
   loadSession: (id, msgs, personaId) => {
-    hardReset({ sessionId: id, messages: msgs });
+    hardReset({ sessionId: id, messages: msgs, sources: [] });
     // Reflect the loaded session's frozen persona in the picker (falls back to Default).
     if (personaId !== undefined) set({ personaId: personaId || "persona-default" });
   },

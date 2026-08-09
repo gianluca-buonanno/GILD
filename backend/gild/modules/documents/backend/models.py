@@ -51,6 +51,10 @@ class DocSource(IDModel, table=True):
     chunk_count: int = 0
     note: str = ""
     blob_path: str = ""        # copied bytes under BLOBS_DIR (uploads only; kept for faithful export)
+    # "" = a Workspace import (listed + globally searchable). "chat" = attached to one chat with
+    # "Save to Workspace" off: still indexed, but hidden from the Workspace list and from global
+    # recall, and deleted with its chat. Added via the additive auto-migration.
+    scope: str = Field(default="", index=True)
 
 
 class DocChunk(IDModel, table=True):

@@ -4,15 +4,14 @@ import type { ReactNode } from "react";
 
 import { Speaker, SpeakerOff } from "@/components/icons";
 
-/** The shared post-response action row used at the bottom of every conversational surface
- *  (Chat, Workspace Ask, Screen Sage, Deep Research, Agent) — so Regenerate / Follow up / New /
- *  Speak look and behave the same platform-wide. Panels compose <ActionPill>s + <SpeakToggle>. */
-export function ChatActions({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={`flex flex-wrap items-center justify-center gap-2 ${className}`}>{children}</div>
-  );
-}
-
+/**
+ * The shared control vocabulary — the pill and the Speak toggle that every conversational
+ * surface (Chat, Workspace Ask, Screen Sage, Deep Research, Agent) is built from.
+ *
+ * The row that used to live here is gone: layout is now `components/shell/ControlDeck`, which
+ * owns the single bottom row for EVERY panel including the non-chat ones. Keeping a second
+ * row component around would let the two conventions drift apart again.
+ */
 export function ActionPill({
   onClick,
   disabled,
@@ -47,11 +46,13 @@ export function ActionPill({
 
 type SpeechCtl = { supported: boolean; enabled: boolean; toggle: () => void };
 
-/** The "Speak" toggle — reads AI answers aloud with a local OS voice. Pass `mounted` on any surface
- *  that is server-rendered (Chat) to avoid a hydration mismatch; client-only panels can omit it. */
-export function SpeakToggle({ speech, mounted = true }: { speech: SpeechCtl; mounted?: boolean }) {
+/** The "Speak" toggle — reads AI answers aloud with a local OS voice.
+ *
+ *  No `mounted` prop needed: `useSpeech` resolves `supported` after mount, so this renders null on
+ *  the server AND on the client's first pass, and `enabled` starts false on both. */
+export function SpeakToggle({ speech }: { speech: SpeechCtl }) {
   if (!speech.supported) return null;
-  const on = mounted && speech.enabled;
+  const on = speech.enabled;
   return (
     <ActionPill
       onClick={speech.toggle}
