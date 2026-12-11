@@ -11,6 +11,9 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
     "sqlmodel>=0.0.22",
+    # SQLAlchemy 2.1 made greenlet an opt-in extra; the async engine needs it. Declared
+    # explicitly so a clean install is never missing it (2.0 happened to bundle it).
+    "sqlalchemy[asyncio]>=2.0",
     "aiosqlite>=0.20",
     "httpx>=0.27",
     "pydantic>=2.9",
@@ -63,3 +66,5 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Set explicitly: pytest-asyncio 1.x warns when unset and intends to change the default.
+asyncio_default_fixture_loop_scope = "function"
