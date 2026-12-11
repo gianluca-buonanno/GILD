@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { usePrefs } from "@/store/prefs";
+
 /** Browser text-to-speech ("spoken answers"). Prefers the OS's LOCAL voices so audio is synthesized
  *  on-device — nothing is sent to a cloud TTS service. Uses the standard Web Speech API. */
 export function useSpeech() {
@@ -30,7 +32,13 @@ export function useSpeech() {
     };
   }, [supported]);
 
+  const voiceURI = usePrefs((s) => s.ttsVoiceURI);
+  const rate = usePrefs((s) => s.ttsRate);
+
   const pickVoice = useCallback(() => {
+    // An explicit choice from Settings always wins; otherwise fall back to the best local voice.
+    const chosen = voiceURI ? voices.find((v) => v.voiceURI === voiceURI) : null;
+    if (chosen) return chosen;
     const local = voices.filter((v) => v.localService);
     return (
       local.find((v) => v.lang.toLowerCase().startsWith("en")) ||
@@ -39,7 +47,7 @@ export function useSpeech() {
       voices[0] ||
       null
     );
-  }, [voices]);
+  }, [voices, voiceURI]);
 
   const speak = useCallback(
     (text: string) => {
@@ -55,13 +63,13 @@ export function useSpeech() {
       const u = new SpeechSynthesisUtterance(clean);
       const v = pickVoice();
       if (v) u.voice = v;
-      u.rate = 1.02;
+      u.rate = rate;
       u.onstart = () => setSpeaking(true);
       u.onend = () => setSpeaking(false);
       u.onerror = () => setSpeaking(false);
       window.speechSynthesis.speak(u);
     },
-    [supported, pickVoice],
+    [supported, pickVoice, rate],
   );
 
   const cancel = useCallback(() => {

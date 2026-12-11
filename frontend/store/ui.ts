@@ -19,7 +19,7 @@ export const useUI = create<UIState>()(
       sidebarOpen: false,
       setSidebarOpen: (v) => set({ sidebarOpen: v }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-      activeView: "chat",
+      activeView: "home",
       setActiveView: (id) => set({ activeView: id }),
       selectedModel: null,
       setSelectedModel: (id) => set({ selectedModel: id }),

@@ -5,13 +5,23 @@ import { useEffect, useRef, useState } from "react";
 
 import { Markdown } from "@/components/chat/Markdown";
 import { GlassButton } from "@/components/glass/GlassButton";
-import { Documents as DocsIcon, Mic, Stop } from "@/components/icons";
+import { AlertIcon, Documents as DocsIcon, Mic, Stop } from "@/components/icons";
 import { ControlDeck } from "@/components/shell/ControlDeck";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { API_BASE, getJSON, postJSON } from "@/lib/api";
 import { parseSSE } from "@/lib/streaming/parseSSE";
+import type { MicDevice } from "@/lib/voice/audio";
+import { listMics } from "@/lib/voice/audio";
 import type { VoiceStatus } from "@/lib/voice/stt";
+import { usePrefs } from "@/store/prefs";
 import { fmtElapsed, useVoice } from "@/store/voice";
+
+/** The transcript plus (when they exist) the AI notes, as the note body gets written to Workspace. */
+function noteBody(transcript: string, notes: string): string {
+  const t = transcript.trim();
+  const n = notes.trim();
+  return n ? `${n}\n\n---\n\n## Full transcript\n\n${t}\n` : `${t}\n`;
+}
 
 /**
  * Meeting / lecture capture, living in Workspace because its output IS a workspace note.
@@ -19,6 +29,11 @@ import { fmtElapsed, useVoice } from "@/store/voice";
  * The recorder itself is NOT owned here — it lives in `store/voice.ts` at module level, so a
  * capture keeps running (and transcribing) while you navigate elsewhere. This surface subscribes
  * and renders; the shell's RecordingIndicator can stop it from anywhere.
+ *
+ * Stopping files the transcript as a note on its own. Capture used to end with the panel resetting
+ * to "Nothing captured yet" — indistinguishable from never having pressed record — which meant a
+ * failed transcription and a successful one looked identical, and a successful one still needed two
+ * more clicks to survive. A recording you made is now always either on screen or in Workspace.
  */
 export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) {
   const qc = useQueryClient();
@@ -29,6 +44,9 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
   });
 
   const v = useVoice();
+  const micDeviceId = usePrefs((s) => s.micDeviceId);
+  const setMicDeviceId = usePrefs((s) => s.setMicDeviceId);
+  const [mics, setMics] = useState<MicDevice[]>([]);
   const [notes, setNotes] = useState("");
   const [notesLoading, setNotesLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -38,6 +56,11 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
   useEffect(() => {
     if (status?.model) v.setModel(status.model);
   }, [status?.model]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Device labels only exist once mic permission has been granted, so re-read after recording starts.
+  useEffect(() => {
+    void listMics().then(setMics);
+  }, [v.recording]);
 
   useEffect(() => () => notesAbort.current?.abort(), []);
 
@@ -54,7 +77,7 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
     setNotes("");
     setNotesLoading(true);
     setErr(null);
-    v.setSavedDocId(null);
+    let acc = "";
     try {
       const res = await fetch(`${API_BASE}/api/m/voice/notes`, {
         method: "POST",
@@ -65,9 +88,14 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       for await (const frame of parseSSE(res)) {
         const f = frame as unknown as { type: string; content?: string; message?: string };
-        if (f.type === "token") setNotes((p) => p + (f.content ?? ""));
-        else if (f.type === "error") setErr(f.message ?? "Note generation failed.");
+        if (f.type === "token") {
+          acc += f.content ?? "";
+          setNotes(acc);
+        } else if (f.type === "error") setErr(f.message ?? "Note generation failed.");
       }
+      // Fold the notes into the note that stopping already filed, so what's in Workspace is never
+      // a stale transcript-only copy.
+      if (acc.trim()) await v.saveNote(noteBody(v.transcript, acc));
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErr("Couldn't generate notes.");
     } finally {
@@ -75,25 +103,27 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
     }
   };
 
-  /** File the capture as a real Workspace note, so it lands in the same searchable index. */
-  const saveToWorkspace = async (open: boolean) => {
-    const heading = v.title.trim() || `Capture — ${new Date().toLocaleString()}`;
-    const body = notes.trim()
-      ? `${notes.trim()}\n\n---\n\n## Full transcript\n\n${v.transcript.trim()}\n`
-      : `${v.transcript.trim()}\n`;
-    const doc = await postJSON<{ id: string }>("/api/m/documents/create", {
-      title: heading,
-      kind: "markdown",
-      content: body,
-    });
-    qc.invalidateQueries({ queryKey: ["documents"] });
-    qc.invalidateQueries({ queryKey: ["doc-graph"] });
-    v.setSavedDocId(doc.id);
-    if (open) onOpenDoc?.(doc.id);
-  };
-
   const hasTranscript = v.transcript.trim().length > 0;
-  const canSave = hasTranscript && !v.recording;
+  const idle = !v.recording && !v.finishing && !hasTranscript && !v.error;
+  const stopped = !v.recording && !v.finishing;
+
+  const micPicker = mics.length > 1 && (
+    <select
+      aria-label="Microphone"
+      value={micDeviceId}
+      onChange={(e) => setMicDeviceId(e.target.value)}
+      disabled={v.recording}
+      className="appearance-none bg-transparent text-[12px] text-ink outline-none disabled:opacity-50"
+      title="Which microphone to record from"
+    >
+      <option value="">Default microphone</option>
+      {mics.map((m) => (
+        <option key={m.deviceId} value={m.deviceId}>
+          {m.label}
+        </option>
+      ))}
+    </select>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -118,7 +148,7 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
               <>
                 <button
                   onClick={() => void v.start()}
-                  disabled={status && !status.installed}
+                  disabled={(status && !status.installed) || v.finishing}
                   className="grid h-20 w-20 place-items-center rounded-full text-white shadow-[var(--shadow-soft)] transition-transform hover:scale-105 disabled:opacity-40"
                   style={{ background: "var(--bubble-user)" }}
                   aria-label="Start recording"
@@ -126,8 +156,9 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                   <Mic size={32} />
                 </button>
                 <p className="max-w-sm text-[13px] text-ink-soft">
-                  Capture a meeting or lecture. GILD transcribes it live on your own machine and drafts notes with
-                  action items. Recording keeps running while you work elsewhere in GILD.
+                  {v.finishing
+                    ? "Finishing the transcript…"
+                    : "Capture a meeting or lecture. GILD transcribes it live on your own machine, and saves it to Workspace when you stop. Recording keeps running while you work elsewhere in GILD."}
                 </p>
               </>
             ) : (
@@ -169,17 +200,37 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                   <span className="tabular-nums">{fmtElapsed(v.elapsed)}</span>
                   <span>·</span>
                   <span>{v.busy ? "transcribing…" : "listening"}</span>
+                  {v.pending > 1 && <span>· {v.pending} segments queued</span>}
                 </div>
               </>
             )}
+
+            {/* A dead input is the single most common reason a capture produces nothing, and it is
+                invisible without being told: the app looks like it is recording perfectly. */}
+            {v.silent && v.recording && (
+              <div
+                className="flex w-full max-w-md items-start gap-2 rounded-xl border p-3 text-left text-[12px]"
+                style={{ borderColor: "var(--warn)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}
+              >
+                <span className="mt-0.5 shrink-0" style={{ color: "var(--warn)" }}>
+                  <AlertIcon size={14} />
+                </span>
+                <span className="text-ink-soft">
+                  <span className="font-medium text-ink">GILD isn&apos;t hearing anything.</span> This microphone is
+                  sending silence — it may be muted, or the wrong input. Stop, pick another microphone below, and record
+                  again.
+                </span>
+              </div>
+            )}
+
             {(v.error || err) && (
-              <div className="text-[12px]" style={{ color: "var(--danger)" }}>
+              <div className="max-w-md text-[12px]" style={{ color: "var(--danger)" }}>
                 {v.error || err}
               </div>
             )}
           </div>
 
-          {(v.recording || hasTranscript) && (
+          {(v.recording || v.finishing || hasTranscript) && (
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Transcript</span>
@@ -188,10 +239,19 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                     {v.transcript.split(/\s+/).filter(Boolean).length} words
                   </span>
                 )}
+                {v.finishing && <span className="text-[10px] text-ink-soft/60">finishing…</span>}
+                {v.saving && <span className="text-[10px] text-ink-soft/60">saving…</span>}
+                {!v.saving && stopped && v.savedDocId && (
+                  <span className="text-[10px]" style={{ color: "var(--accent)" }}>
+                    saved to Workspace
+                  </span>
+                )}
               </div>
-              {v.recording ? (
+              {v.recording || v.finishing ? (
                 <div className="tile max-h-64 overflow-y-auto p-4 text-[14px] leading-relaxed text-ink">
-                  {v.transcript || <span className="text-ink-soft">Listening… speak and your words will appear here.</span>}
+                  {v.transcript || (
+                    <span className="text-ink-soft">Listening… speak and your words will appear here.</span>
+                  )}
                 </div>
               ) : (
                 <textarea
@@ -200,6 +260,11 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                   placeholder="Transcript (editable)…"
                   className="tile min-h-[8rem] w-full resize-y p-4 text-[14px] leading-relaxed text-ink outline-none"
                 />
+              )}
+              {stopped && hasTranscript && (
+                <p className="px-0.5 text-[11px] text-ink-soft/70">
+                  Edited the transcript? Press Save to update the note in Workspace.
+                </p>
               )}
             </div>
           )}
@@ -213,11 +278,11 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
             </div>
           )}
 
-          {!v.recording && !hasTranscript && (
+          {idle && (
             <EmptyState
               icon={Mic}
               title="Nothing captured yet"
-              subtitle="Press record to capture a meeting or lecture. Everything is transcribed locally and becomes a note you can search."
+              subtitle="Press record to capture a meeting or lecture. Everything is transcribed locally and saved as a note you can search."
             />
           )}
         </div>
@@ -253,7 +318,20 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                 </div>
               ) : null,
             },
-            ...(canSave
+            {
+              key: "mic",
+              group: "config",
+              keep: 30,
+              node: micPicker ? (
+                <div className="flex h-8 items-center gap-2 rounded-lg border border-[var(--glass-stroke)] px-2.5">
+                  <span className="shrink-0 text-ink-soft">
+                    <Mic size={13} />
+                  </span>
+                  {micPicker}
+                </div>
+              ) : null,
+            },
+            ...(stopped && hasTranscript
               ? [
                   {
                     key: "notes",
@@ -272,22 +350,48 @@ export function DocCapture({ onOpenDoc }: { onOpenDoc?: (id: string) => void }) 
                     node: (
                       <GlassButton
                         accent
-                        onClick={() => void saveToWorkspace(true)}
-                        disabled={!!v.savedDocId}
+                        onClick={() => void v.saveNote(noteBody(v.transcript, notes))}
+                        disabled={v.saving}
                         className="h-8 gap-1.5 px-3 text-xs"
-                        title="File this capture as a Workspace note"
+                        title={v.savedDocId ? "Update this capture's note in Workspace" : "File this capture as a Workspace note"}
                       >
-                        <DocsIcon size={14} /> {v.savedDocId ? "Saved" : "Save as note"}
+                        <DocsIcon size={14} /> {v.saving ? "Saving…" : v.savedDocId ? "Save" : "Save as note"}
                       </GlassButton>
                     ),
                   },
+                  ...(v.savedDocId
+                    ? [
+                        {
+                          key: "open",
+                          group: "action" as const,
+                          keep: 80,
+                          node: (
+                            <GlassButton
+                              onClick={() => onOpenDoc?.(v.savedDocId!)}
+                              className="h-8 px-3 text-xs"
+                              title="Open the note this capture was saved to"
+                            >
+                              Open note
+                            </GlassButton>
+                          ),
+                        },
+                      ]
+                    : []),
                   {
                     key: "discard",
                     group: "action" as const,
                     keep: 20,
                     node: (
-                      <GlassButton onClick={v.reset} className="h-8 px-3 text-xs" title="Discard this capture">
-                        Discard
+                      <GlassButton
+                        onClick={() => void v.discard()}
+                        className="h-8 px-3 text-xs"
+                        title={
+                          v.savedDocId
+                            ? "Discard this capture and delete the note it was saved to"
+                            : "Discard this capture"
+                        }
+                      >
+                        {v.savedDocId ? "Discard & delete note" : "Discard"}
                       </GlassButton>
                     ),
                   },

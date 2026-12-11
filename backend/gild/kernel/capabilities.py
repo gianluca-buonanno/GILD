@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..net import get_locked, get_offline
+from ..net import get_offline
 
 
 async def build_capabilities(app: Any) -> dict:
@@ -31,7 +31,7 @@ async def build_capabilities(app: Any) -> dict:
     ollama_up = any(p["id"] == "ollama" and p["up"] for p in plist)
     return {
         "offline": get_offline(),
-        "locked": get_locked(),
+        "locked": False,  # network lock removed; reported for one release so old bundles don't break
         "ollama": ollama_up,
         "providers": plist,
     }

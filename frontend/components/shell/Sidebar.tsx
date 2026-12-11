@@ -5,8 +5,7 @@ import { motion } from "motion/react";
 
 import { GildMark } from "@/components/brand/GildMark";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { iconFor } from "@/components/icons";
-import { ThemeStudio } from "@/components/theme/ThemeStudio";
+import { iconFor, Settings as SettingsIcon } from "@/components/icons";
 import { RecordingIndicator } from "@/components/voice/RecordingIndicator";
 import { API_BASE, getJSON } from "@/lib/api";
 import { SNAPPY } from "@/lib/motion";
@@ -152,7 +151,26 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="flex items-center justify-between gap-2">
           <CapabilityBadge />
-          <ThemeStudio />
+          {/* Settings is reached by the gear rather than a seventh nav item — it's configuration,
+              not a place you work. Theme editing lives inside it now. */}
+          <motion.button
+            aria-label="Settings"
+            title="Settings"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.95 }}
+            transition={SNAPPY}
+            onClick={() => {
+              setActiveView("settings");
+              onNavigate?.();
+            }}
+            className="grid h-9 w-9 place-items-center rounded-full border text-ink"
+            style={{
+              background: activeView === "settings" ? "var(--accent-soft)" : "var(--glass-fill-strong)",
+              borderColor: activeView === "settings" ? "var(--accent)" : "var(--glass-stroke)",
+            }}
+          >
+            <SettingsIcon size={17} />
+          </motion.button>
         </div>
       </div>
     </GlassPanel>

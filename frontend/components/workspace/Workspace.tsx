@@ -6,8 +6,10 @@ import { motion } from "motion/react";
 import { AgentPanel } from "@/components/agent/AgentPanel";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CookbookPanel } from "@/components/cookbook/CookbookPanel";
+import { HomePanel } from "@/components/home/HomePanel";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { MemoryPanel } from "@/components/memory/MemoryPanel";
+import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { SystemPanel } from "@/components/system/SystemPanel";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Globe } from "@/components/icons";
@@ -16,6 +18,10 @@ import { useUI } from "@/store/ui";
 
 function panelFor(view: string) {
   switch (view) {
+    case "home":
+      return <HomePanel />;
+    case "settings":
+      return <SettingsPanel />;
     case "agent":
       return <AgentPanel />;
     case "cookbook":
@@ -26,8 +32,10 @@ function panelFor(view: string) {
       return <DocumentsPanel />;
     case "system":
       return <SystemPanel />;
-    default:
+    case "chat":
       return <ChatPanel />;
+    default:
+      return <HomePanel />;
   }
 }
 

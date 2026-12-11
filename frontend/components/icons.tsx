@@ -365,7 +365,23 @@ export const FileIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const Home = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 10.5L12 3l9 7.5" />
+    <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+  </Svg>
+);
+
+export const AlertIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5L21 19H3z" />
+    <path d="M12 10v4M12 16.5v.01" />
+  </Svg>
+);
+
 const MAP: Record<string, (p: IconProps) => ReactElement> = {
+  home: Home,
+  settings: Settings,
   chat: ChatIcon,
   system: System,
   cookbook: Cookbook,

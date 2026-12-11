@@ -13,14 +13,14 @@ from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
+from gild.streaming.sse import SSE_HEADERS
+
+from . import service
+
 # Only these render INLINE; everything else (html, svg, scripts, unknown) is forced to download, so a
 # booby-trapped uploaded file can never execute in the app's own origin. nosniff + CSP sandbox are
 # defense-in-depth on top of that.
 _INLINE_OK = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif", "application/pdf"}
-
-from gild.streaming.sse import SSE_HEADERS
-
-from . import service
 
 router = APIRouter()
 

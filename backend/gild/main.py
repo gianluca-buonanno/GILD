@@ -21,13 +21,13 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
 from .db.migrate import init_db
-from .db.settings import get_setting
+from .db.settings import get_setting, set_setting
 from .kernel.loader import discover
 from .kernel.registry import ProviderRegistry
 from .kernel.routes import router as kernel_router
 from .log import get_logger, setup_logging
 from .mcp.client import connect_servers, load_config
-from .net import make_client, set_locked, set_offline
+from .net import make_client, set_offline
 from . import redact
 from .paths import ensure_dirs
 from .providers.ollama import OllamaProvider
@@ -100,9 +100,12 @@ async def lifespan(app: FastAPI):
 
     # Restore the persisted network mode (defaults from config on first run).
     offline = bool(await get_setting("network.offline", settings.offline))
-    locked = bool(await get_setting("network.locked", False))
+    # The hold-to-lock gesture was removed. Anyone who left it ON would otherwise be stranded:
+    # POST /network used to 409 while locked, and there is no longer any UI to unlock it. Clear
+    # the persisted flag once so the switch always works.
+    if await get_setting("network.locked", False):
+        await set_setting("network.locked", False)
     set_offline(offline)
-    set_locked(locked)
     redact.apply_settings(await get_setting("redact", None))
 
     # Connect external MCP servers (if any configured) and register their tools.
@@ -126,12 +129,11 @@ async def lifespan(app: FastAPI):
                 log.warning("module '%s' setup failed: %s", _m.id, exc)
 
     log.info(
-        "GILD ready — modules: %s | tools: %d (+%d MCP) | offline=%s locked=%s",
+        "GILD ready — modules: %s | tools: %d (+%d MCP) | offline=%s",
         [m.id for m in MANIFESTS],
         len(tools.all()),
         mcp_count,
         offline,
-        locked,
     )
     try:
         yield

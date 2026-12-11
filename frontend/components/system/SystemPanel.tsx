@@ -41,7 +41,7 @@ type Active = {
   cancelling: boolean;
 };
 type Activity = { active: Active[] };
-type Control = { offline: boolean; locked: boolean; keep_alive: string };
+type Control = { offline: boolean; keep_alive: string };
 
 const gb = (mib: number) => (mib / 1024).toFixed(1);
 const clamp = (n: number) => Math.max(0, Math.min(100, n || 0));
@@ -105,7 +105,6 @@ const TABS = [
   ["models", "Models"],
   ["catalog", "Get Models"],
   ["privacy", "Privacy"],
-  ["control", "Control"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -114,7 +113,6 @@ export function SystemPanel() {
   const statsQ = useQuery({ queryKey: ["system-stats"], queryFn: () => getJSON<Stats>("/api/m/system/stats"), refetchInterval: 1500 });
   const { data: models } = useQuery({ queryKey: ["system-models"], queryFn: () => getJSON<Models>("/api/m/system/models"), refetchInterval: 4000 });
   const { data: activity } = useQuery({ queryKey: ["system-activity"], queryFn: () => getJSON<Activity>("/api/m/system/activity"), refetchInterval: 1000 });
-  const { data: control } = useQuery({ queryKey: ["system-control"], queryFn: () => getJSON<Control>("/api/m/system/control"), refetchInterval: 5000 });
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<Tab>("live");
 
@@ -317,7 +315,14 @@ export function SystemPanel() {
                   </div>
                 );
               })}
-              <p className="pt-2 text-[11px] text-ink-soft/60">Browse & download more in the “Get Models” tab.</p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button onClick={() => act("/api/m/system/models/unload-all", "unload-all")} disabled={busy["unload-all"]} className={btn}>
+                {busy["unload-all"] ? "Freeing…" : "Unload all · free VRAM"}
+              </button>
+              <p className="text-[11px] text-ink-soft/60">
+                Browse &amp; download more in “Get Models”. How long models stay loaded is in Settings → Startup &amp; runtime.
+              </p>
+            </div>
             </div>
           </div>
         )}
@@ -326,41 +331,6 @@ export function SystemPanel() {
 
         {tab === "privacy" && <SystemPrivacy />}
 
-        {tab === "control" && (
-          <div className="tile p-4">
-            <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-soft/70">Control</div>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-              <label className="flex items-center gap-2 text-ink">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-[var(--accent)]"
-                  checked={!!control?.offline}
-                  disabled={!!control?.locked}
-                  onChange={(e) => act("/api/m/system/control", "offline", { offline: e.target.checked })}
-                />
-                Offline mode{control?.locked ? " (locked)" : ""}
-              </label>
-              <label className="flex items-center gap-2 text-ink-soft">
-                Keep models loaded
-                <select
-                  value={control?.keep_alive ?? "15m"}
-                  onChange={(e) => act("/api/m/system/control", "keep_alive", { keep_alive: e.target.value })}
-                  className="rounded-lg border border-[var(--glass-stroke)] px-2 py-1 text-[12px] text-ink"
-                  style={{ background: "var(--glass-fill-strong)" }}
-                >
-                  <option value="0">until idle</option>
-                  <option value="5m">5 min</option>
-                  <option value="15m">15 min</option>
-                  <option value="30m">30 min</option>
-                  <option value="1h">1 hour</option>
-                </select>
-              </label>
-              <button onClick={() => act("/api/m/system/models/unload-all", "unload-all")} disabled={busy["unload-all"]} className={btn}>
-                {busy["unload-all"] ? "Freeing…" : "Unload all · free VRAM"}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </GlassPanel>
   );

@@ -125,33 +125,6 @@ export const THEMES: ThemeDef[] = [
     fx: { kind: "shader", shader: "plasma", intensity: 0.95, density: 0.5, speed: 0.45 },
   },
   {
-    id: "nebula",
-    name: "Nebula",
-    group: "Flagship",
-    base: "dark",
-    swatch: "radial-gradient(circle at 35% 30%,#7d1fb0,#2a0b52 55%,#08030f)",
-    accent: "#c14bff",
-    fx: { kind: "shader", shader: "aurora", intensity: 1, density: 0.6, speed: 0.5 },
-  },
-  {
-    id: "cyber",
-    name: "Cyberdeck",
-    group: "Flagship",
-    base: "dark",
-    swatch: "linear-gradient(160deg,#04121a,#0a3a52,#1ce6ff)",
-    accent: "#1ce6ff",
-    fx: { kind: "shader", shader: "grid", intensity: 1, density: 0.55, speed: 0.55 },
-  },
-  {
-    id: "ember",
-    name: "Ember",
-    group: "Ambient",
-    base: "dark",
-    swatch: "linear-gradient(160deg,#160503,#a8240a,#ff9a3c)",
-    accent: "#ff6a2c",
-    fx: { kind: "shader", shader: "plasma", intensity: 1, density: 0.5, speed: 0.5 },
-  },
-  {
     id: "nord",
     name: "Nord",
     group: "Dev",
@@ -206,15 +179,6 @@ export const THEMES: ThemeDef[] = [
     fx: { kind: "none", intensity: 0, density: 0, speed: 0 },
   },
   {
-    id: "crimson",
-    name: "Crimson",
-    group: "Flagship",
-    base: "dark",
-    swatch: "radial-gradient(circle at 35% 30%,#b01346,#3a0820 55%,#0a0207)",
-    accent: "#ff4d6d",
-    fx: { kind: "shader", shader: "cosmos", intensity: 1, density: 0.6, speed: 0.5 },
-  },
-  {
     id: "mercury",
     name: "Mercury",
     group: "Flagship",
@@ -242,15 +206,6 @@ export const THEMES: ThemeDef[] = [
     fx: { kind: "shader", shader: "lava", intensity: 1, density: 0.5, speed: 0.5 },
   },
   {
-    id: "forge",
-    name: "Forge",
-    group: "Ambient",
-    base: "dark",
-    swatch: "linear-gradient(160deg,#170d02,#a8610a,#ffc24d)",
-    accent: "#ffae42",
-    fx: { kind: "shader", shader: "lava", intensity: 1, density: 0.5, speed: 0.45 },
-  },
-  {
     id: "rainfall",
     name: "Rainfall",
     group: "Ambient",
@@ -268,15 +223,6 @@ export const THEMES: ThemeDef[] = [
     accent: "#dbeeff",
     fx: { kind: "shader", shader: "snow", intensity: 1, density: 0.55, speed: 0.5 },
   },
-  {
-    id: "lagoon",
-    name: "Lagoon",
-    group: "Ambient",
-    base: "dark",
-    swatch: "linear-gradient(160deg,#03241f,#0a7a6a,#2fe0c0)",
-    accent: "#2fe0c0",
-    fx: { kind: "shader", shader: "liquid", intensity: 1, density: 0.5, speed: 0.5 },
-  },
 ];
 
 export const THEME_MAP: Record<string, ThemeDef> = Object.fromEntries(THEMES.map((t) => [t.id, t]));
@@ -284,15 +230,22 @@ export const THEME_MAP: Record<string, ThemeDef> = Object.fromEntries(THEMES.map
 /** How the Theme Studio organizes the picker: a Live (animated) section and a Static section,
  *  each split into tonal groups. Order here is the order shown. */
 export const THEME_GROUPS: { section: "Live" | "Static"; label: string; ids: string[] }[] = [
-  { section: "Live", label: "Cosmic", ids: ["space", "nebula", "aurora", "crimson"] },
-  { section: "Live", label: "Neon", ids: ["synthwave", "cyber"] },
+  { section: "Live", label: "Cosmic", ids: ["space", "aurora"] },
+  { section: "Live", label: "Neon", ids: ["synthwave"] },
   { section: "Live", label: "Surface", ids: ["mercury", "hive"] },
-  { section: "Live", label: "Warm", ids: ["sunset", "ember", "lava", "forge"] },
+  { section: "Live", label: "Warm", ids: ["sunset", "lava"] },
   { section: "Live", label: "Weather", ids: ["rainfall", "snowfall"] },
-  { section: "Live", label: "Ambient", ids: ["ocean", "matrix", "sakura", "lagoon"] },
+  { section: "Live", label: "Ambient", ids: ["ocean", "matrix", "sakura"] },
   { section: "Static", label: "Aero", ids: ["aqua", "dark"] },
   { section: "Static", label: "Minimal", ids: ["offwhite", "blackout"] },
   { section: "Static", label: "Developer", ids: ["nord", "dracula", "gruvbox", "solarized", "tokyonight", "catppuccin"] },
+];
+
+/** Every effect kind and shader the builder can offer. Kept beside the types so a new shader is
+ *  one edit, not two. */
+export const FX_KINDS: FxKind[] = ["none", "blobs", "stars", "synthwave", "ocean", "matrix", "petals", "shader"];
+export const SHADER_NAMES: ShaderName[] = [
+  "aurora", "plasma", "liquid", "grid", "warp", "cosmos", "rain", "snow", "metal", "hex", "lava",
 ];
 
 export const DEFAULT_THEME = "aqua";

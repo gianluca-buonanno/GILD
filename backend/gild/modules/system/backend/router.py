@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from gild.config import get_settings
 from gild.db.settings import get_setting, set_setting
 from gild.kernel.activity import activity
-from gild.net import get_locked, get_offline, set_offline
+from gild.net import get_offline, set_offline
 
 from . import stats
 
@@ -156,7 +156,7 @@ async def stop_activity(body: StopBody) -> dict:
 async def get_control() -> dict:
     return {
         "offline": get_offline(),
-        "locked": get_locked(),
+        "locked": False,  # network lock removed
         "keep_alive": await get_setting("ollama.keep_alive", "15m"),
     }
 
@@ -168,7 +168,7 @@ class ControlBody(BaseModel):
 
 @router.post("/control")
 async def set_control(body: ControlBody) -> dict:
-    if body.offline is not None and not get_locked():
+    if body.offline is not None:
         set_offline(body.offline)
         await set_setting("network.offline", body.offline)
     if body.keep_alive is not None:

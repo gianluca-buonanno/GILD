@@ -28,24 +28,24 @@ def test_guard_allows_everything_when_online():
     net.guard_host("example.com")  # must not raise
 
 
-def test_lock_blocks_mode_change():
+def test_network_lock_is_gone_and_mode_always_changeable():
+    """The hold-to-lock gesture was removed.
+
+    The failure mode being guarded is stranding: POST /network used to 409 while locked, so a
+    leftover `network.locked = true` with no UI to clear it would freeze the switch forever.
+    Startup now clears it, the endpoint is gone, and the mode must always be changeable.
+    """
     from gild.main import app
 
     with TestClient(app) as client:
-        client.post("/api/kernel/network/lock", json={"locked": False})  # baseline
+        # 404 or 405 — either way the route no longer accepts a lock request.
+        assert client.post("/api/kernel/network/lock", json={"locked": True}).status_code in (404, 405)
 
-        assert client.post("/api/kernel/network/lock", json={"locked": True}).json()["locked"] is True
-        # While locked, changing the mode is refused server-side.
-        assert client.post("/api/kernel/network", json={"offline": True}).status_code == 409
-
-        # Unlock, then the change is accepted.
-        client.post("/api/kernel/network/lock", json={"locked": False})
-        ok = client.post("/api/kernel/network", json={"offline": True})
-        assert ok.status_code == 200 and ok.json()["offline"] is True
-
-        # Restore defaults so persisted state doesn't leak into other tests.
-        client.post("/api/kernel/network", json={"offline": False})
-        client.post("/api/kernel/network/lock", json={"locked": False})
+        for want in (True, False):
+            r = client.post("/api/kernel/network", json={"offline": want})
+            assert r.status_code == 200, "the network mode must never be refused"
+            assert r.json()["offline"] is want
+        assert client.get("/api/kernel/network").json()["locked"] is False
 
 
 def test_cors_allows_local_dev_origins_but_not_the_internet():

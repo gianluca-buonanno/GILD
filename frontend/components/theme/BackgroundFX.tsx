@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { THEME_MAP } from "@/lib/theme/themes";
+import { effectiveFx } from "@/lib/theme/apply";
+import { themeBase } from "@/lib/theme/themes";
+import { usePrefs } from "@/store/prefs";
 import { useTheme } from "@/store/theme";
 
 import { ShaderFX } from "./ShaderFX";
@@ -329,8 +331,10 @@ export function BackgroundFX() {
   const custom = useTheme((s) => s.customs[s.themeId]);
   const cursorFx = useTheme((s) => s.cursorFx);
   const clickFx = useTheme((s) => s.clickFx);
-  const theme = THEME_MAP[themeId];
-  const fx = theme?.fx;
+  const prefReduceMotion = usePrefs((s) => s.reduceMotion);
+  // The EFFECTIVE fx — theme defaults with the builder's per-theme overrides folded in, so
+  // changing kind/shader/intensity in the theme builder updates the wallpaper live.
+  const fx = effectiveFx(themeId, custom ?? {});
 
   const [osReduced, setOsReduced] = useState(false);
   useEffect(() => {
@@ -342,16 +346,16 @@ export function BackgroundFX() {
   }, []);
 
   if (!fx || fx.kind === "none" || fx.kind === "blobs") return null;
-  const intensity = custom?.motion ?? fx.intensity;
+  const intensity = prefReduceMotion ? 0 : fx.intensity;
   if (intensity <= 0) return null;
   // Only the explicit per-theme "Reduce motion" toggle fully freezes the wallpaper. OS-level
   // prefers-reduced-motion just CALMS it (slower) — these animated wallpapers are the point of the
   // themes, so freezing them all on a system accessibility flag is the wrong default.
-  const reduce = !!custom?.reduceMotion;
+  const reduce = !!custom?.reduceMotion || prefReduceMotion;
   const calm = osReduced && !reduce;
-  const density = custom?.density ?? fx.density;
-  const speed = (custom?.speed ?? fx.speed) * (calm ? 0.45 : 1);
-  const colorKey = `${themeId}:${custom?.accent ?? ""}:${custom?.accent2 ?? ""}`;
+  const density = fx.density;
+  const speed = fx.speed * (calm ? 0.45 : 1);
+  const colorKey = `${themeId}:${custom?.tokens?.["--accent"] ?? custom?.accent ?? ""}:${custom?.tokens?.["--accent-2"] ?? custom?.accent2 ?? ""}`;
 
   return (
     <div
@@ -366,7 +370,7 @@ export function BackgroundFX() {
           density={density}
           speed={speed}
           reduce={reduce}
-          dark={theme?.base === "dark"}
+          dark={themeBase(themeId) === "dark"}
           colorKey={colorKey}
           cursorFx={cursorFx}
           clickFx={clickFx}

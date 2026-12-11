@@ -25,6 +25,7 @@ _FROZEN_MODULE_IDS = (
     "compare",
     "cookbook",
     "documents",
+    "home",
     "memory",
     "research",
     "skills",

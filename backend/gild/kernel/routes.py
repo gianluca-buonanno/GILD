@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from .. import redact
-from ..db.settings import set_setting
-from ..net import get_locked, get_offline, set_locked, set_offline
+from ..db.base import utcnow
+from ..db.settings import get_setting, set_setting
+from ..net import get_offline, set_offline
 from ..notify import list_unread, mark_all_read, mark_read
+from ..paths import BLOBS_DIR, DB_PATH, DOCUMENTS_DIR, GILD_HOME, VECTORS_DIR
 from .capabilities import build_capabilities
 
 router = APIRouter()
@@ -82,12 +84,10 @@ class NetworkBody(BaseModel):
     offline: bool
 
 
-class LockBody(BaseModel):
-    locked: bool
-
-
 def _network_state() -> dict:
-    return {"offline": get_offline(), "locked": get_locked()}
+    # `locked` is reported as a constant False for one release so an older cached UI bundle
+    # doesn't crash reading it. The hold-to-lock gesture and its endpoint are gone.
+    return {"offline": get_offline(), "locked": False}
 
 
 @router.get("/network")
@@ -97,19 +97,8 @@ async def network() -> dict:
 
 @router.post("/network")
 async def set_network(body: NetworkBody) -> dict:
-    if get_locked():
-        raise HTTPException(status_code=409, detail="Network mode is locked. Unlock it first.")
     set_offline(body.offline)
     await set_setting("network.offline", body.offline)
-    return _network_state()
-
-
-@router.post("/network/lock")
-async def set_network_lock(body: LockBody) -> dict:
-    # The hold-to-confirm gesture is the client-side gate; the server records the result
-    # and (when locked) refuses mode changes via POST /network.
-    set_locked(body.locked)
-    await set_setting("network.locked", body.locked)
     return _network_state()
 
 
@@ -163,3 +152,87 @@ async def notifications_read(body: ReadBody) -> dict:
     elif body.ids:
         await mark_read(body.ids)
     return {"ok": True}
+
+
+# ── Home: "what happened while I was away" ────────────────────────────────────
+LAST_SEEN_KEY = "home.last_seen"
+
+
+class LastSeenBody(BaseModel):
+    at: str | None = None
+
+
+@router.get("/last-seen")
+async def last_seen() -> dict:
+    """When GILD was last opened. Null on a fresh install, which Home treats as first run.
+
+    Kept server-side rather than in the browser so it means "this installation" — the desktop
+    shell and a browser tab are the same app, not two histories.
+    """
+    return {"at": await get_setting(LAST_SEEN_KEY, None)}
+
+
+@router.post("/last-seen")
+async def set_last_seen(body: LastSeenBody) -> dict:
+    at = body.at or utcnow()
+    await set_setting(LAST_SEEN_KEY, at)
+    return {"at": at}
+
+
+def _tool_count(app) -> int:
+    """ToolRegistry exposes .all(); it is not sized directly."""
+    try:
+        return len(app.state.tools.all())
+    except Exception:  # noqa: BLE001 — About must render even without a tool registry
+        return 0
+
+
+def _dir_bytes(path) -> int:
+    """Recursive size, best-effort — a locked or vanished file must not break the About panel."""
+    total = 0
+    try:
+        if path.is_file():
+            return path.stat().st_size
+        for p in path.rglob("*"):
+            try:
+                if p.is_file():
+                    total += p.stat().st_size
+            except OSError:
+                continue
+    except OSError:
+        return total
+    return total
+
+
+@router.get("/about")
+async def about(request: Request) -> dict:
+    """Real facts about this installation, read live — never hardcoded strings."""
+    app = request.app
+    providers = getattr(app.state, "providers", None)
+    provider_ids = []
+    if providers is not None:
+        try:
+            provider_ids = [p.id for p in providers.all()]
+        except Exception:  # noqa: BLE001 — About must render even if a provider misbehaves
+            provider_ids = []
+    return {
+        "version": app.version,
+        "offline": get_offline(),
+        "modules": [m.id for m in app.state.manifests],
+        "tools": _tool_count(app),
+        "providers": provider_ids,
+        "paths": {
+            "home": str(GILD_HOME),
+            "database": str(DB_PATH),
+            "vectors": str(VECTORS_DIR),
+            "blobs": str(BLOBS_DIR),
+            "documents": str(DOCUMENTS_DIR),
+        },
+        "sizes": {
+            "database": _dir_bytes(DB_PATH),
+            "vectors": _dir_bytes(VECTORS_DIR),
+            "blobs": _dir_bytes(BLOBS_DIR),
+            "documents": _dir_bytes(DOCUMENTS_DIR),
+            "total": _dir_bytes(GILD_HOME),
+        },
+    }

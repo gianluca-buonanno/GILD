@@ -19,7 +19,6 @@ from . import redact
 
 _LOOPBACK_NAMES = {"localhost"}
 _offline = False
-_locked = False
 
 
 def set_offline(value: bool) -> None:
@@ -29,15 +28,6 @@ def set_offline(value: bool) -> None:
 
 def get_offline() -> bool:
     return _offline
-
-
-def set_locked(value: bool) -> None:
-    global _locked
-    _locked = bool(value)
-
-
-def get_locked() -> bool:
-    return _locked
 
 
 def is_loopback(host: str | None) -> bool:

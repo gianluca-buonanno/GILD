@@ -8,6 +8,22 @@ export function supportsMic(): boolean {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 }
 
+export type MicDevice = { deviceId: string; label: string };
+
+/** Available microphones. Labels are only populated once mic permission has been granted, so this
+ *  is worth re-reading after the first successful `start()`. */
+export async function listMics(): Promise<MicDevice[]> {
+  if (!supportsMic() || !navigator.mediaDevices.enumerateDevices) return [];
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter((d) => d.kind === "audioinput")
+      .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Microphone ${i + 1}` }));
+  } catch {
+    return [];
+  }
+}
+
 /** Encode accumulated Float32 mono chunks as a 16-bit PCM WAV blob. */
 function encodeWav(chunks: Float32Array[], sampleRate: number): Blob {
   let length = 0;
@@ -40,6 +56,14 @@ function encodeWav(chunks: Float32Array[], sampleRate: number): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
+export type MicOptions = {
+  /** Specific input device, from `listMics()`. Omitted = the system default. */
+  deviceId?: string;
+  /** Skip the 16 kHz AudioContext and run at the device's own rate (the backend resamples).
+   *  Used as an automatic fallback when a forced rate yields digital silence. */
+  nativeRate?: boolean;
+};
+
 /** Captures the mic into a rolling buffer. `takeWav()` drains what's buffered (for meeting segments
  *  or a full push-to-talk utterance); `level` is a 0–1 loudness for a VU meter. */
 export class MicRecorder {
@@ -48,20 +72,39 @@ export class MicRecorder {
   private processor: ScriptProcessorNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private chunks: Float32Array[] = [];
+  private opts: MicOptions;
   level = 0;
   sampleRate = 16000;
+  /** Loudest sample seen since start. Stays at exactly 0 only when the device is handing us digital
+   *  silence — a muted or wrong input — which is very different from "a quiet room". */
+  peak = 0;
+  /** Total samples the device has delivered, including ones already drained by takeWav(). */
+  captured = 0;
+
+  constructor(opts: MicOptions = {}) {
+    this.opts = opts;
+  }
 
   async start(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    const audio: MediaTrackConstraints = {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+    if (this.opts.deviceId) audio.deviceId = { exact: this.opts.deviceId };
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio });
     const Ctor: typeof AudioContext =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     let ctx: AudioContext;
-    try {
-      ctx = new Ctor({ sampleRate: 16000 });
-    } catch {
-      ctx = new Ctor(); // some browsers ignore a forced rate — backend resamples if needed
+    if (this.opts.nativeRate) {
+      ctx = new Ctor();
+    } else {
+      try {
+        ctx = new Ctor({ sampleRate: 16000 });
+      } catch {
+        ctx = new Ctor(); // some browsers ignore a forced rate — backend resamples if needed
+      }
     }
     this.ctx = ctx;
     this.sampleRate = ctx.sampleRate;
@@ -76,7 +119,15 @@ export class MicRecorder {
       const input = e.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(input));
       let sum = 0;
-      for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+      let peak = this.peak;
+      for (let i = 0; i < input.length; i++) {
+        const v = input[i];
+        sum += v * v;
+        const a = v < 0 ? -v : v;
+        if (a > peak) peak = a;
+      }
+      this.peak = peak;
+      this.captured += input.length;
       this.level = Math.min(1, Math.sqrt(sum / input.length) * 5);
     };
     this.source.connect(proc);
@@ -85,19 +136,44 @@ export class MicRecorder {
     if (ctx.state === "suspended") await ctx.resume();
   }
 
+  /** Seconds of audio waiting to be drained. */
+  buffered(): number {
+    let n = 0;
+    for (const c of this.chunks) n += c.length;
+    return n / this.sampleRate;
+  }
+
   hasAudio(): boolean {
     return this.chunks.reduce((n, c) => n + c.length, 0) > this.sampleRate * 0.15; // > ~0.15s
   }
 
-  /** Drain the buffered audio to a WAV blob (or null if there's essentially nothing). */
-  takeWav(): Blob | null {
-    if (!this.hasAudio()) {
-      this.chunks = [];
-      return null;
+  /**
+   * Drain buffered audio to a WAV blob (or null if there's essentially nothing).
+   *
+   * `maxSeconds` caps how much a single call takes and LEAVES the remainder buffered. Whisper on a
+   * CPU can fall behind real time, and without a cap the backlog grew without bound until a request
+   * blew past the backend's size limit and the rest of the meeting vanished. Bounded slices mean a
+   * backlog just becomes several requests.
+   */
+  takeWav(maxSeconds?: number): Blob | null {
+    const limit = maxSeconds && maxSeconds > 0 ? Math.floor(maxSeconds * this.sampleRate) : Infinity;
+    const take: Float32Array[] = [];
+    let total = 0;
+    while (this.chunks.length && total < limit) {
+      const c = this.chunks[0];
+      if (total + c.length <= limit) {
+        take.push(c);
+        total += c.length;
+        this.chunks.shift();
+      } else {
+        const room = limit - total;
+        take.push(c.subarray(0, room));
+        this.chunks[0] = c.subarray(room);
+        total += room;
+      }
     }
-    const wav = encodeWav(this.chunks, this.sampleRate);
-    this.chunks = [];
-    return wav;
+    if (total <= this.sampleRate * 0.15) return null; // too short to be speech
+    return encodeWav(take, this.sampleRate);
   }
 
   stop(): void {

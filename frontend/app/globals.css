@@ -373,97 +373,10 @@
 }
 
 /* ── NEBULA (interactive aurora shader) ───────────────────────────────────── */
-:root[data-theme="nebula"] {
-  --bg-base:
-    radial-gradient(120% 90% at 25% 0%, #5b1d9e 0%, #1a0b3e 45%, transparent 60%),
-    radial-gradient(120% 120% at 100% 100%, #7d1fb0 0%, transparent 45%),
-    linear-gradient(160deg, #14072b 0%, #0a0418 60%, #050109 100%);
-  --fx-base: #0a0418;
-  --glass-fill: rgba(60, 26, 96, 0.3);
-  --glass-fill-strong: rgba(78, 34, 122, 0.44);
-  --glass-stroke: rgba(190, 120, 255, 0.28);
-  --glass-blur: 22px;
-  --gloss-top: rgba(210, 160, 255, 0.16);
-  --accent: #c14bff;
-  --accent-2: #41d6ff;
-  --accent-soft: rgba(193, 75, 255, 0.18);
-  --text-primary: #f3e9ff;
-  --text-secondary: #c0a9e0;
-  --shadow-soft: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
-  --bubble-user: linear-gradient(160deg, rgba(193, 75, 255, 0.95), rgba(65, 214, 255, 0.85));
-  --bubble-user-text: #14062a;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(190, 120, 255, 0.2);
-  --blob-a: rgba(193, 75, 255, 0.3);
-  --blob-b: rgba(65, 120, 255, 0.28);
-  --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.18);
-  --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.18);
-  --info: #7c9cff; --info-soft: rgba(124, 156, 255, 0.18);
-  --danger: #fb7185; --danger-soft: rgba(251, 113, 133, 0.18);
-  --muted: #c0a9e0; --code-surface: rgba(255, 255, 255, 0.06); --code-ink: #f3e9ff;
-}
 
 /* ── CYBERDECK (interactive grid shader) ──────────────────────────────────── */
-:root[data-theme="cyber"] {
-  --bg-base:
-    radial-gradient(120% 80% at 50% 100%, #0a3a52 0%, transparent 50%),
-    radial-gradient(100% 80% at 50% 0%, #04121a 0%, transparent 55%),
-    linear-gradient(180deg, #061a26 0%, #04121a 55%, #02070d 100%);
-  --fx-base: #04121a;
-  --glass-fill: rgba(10, 50, 70, 0.3);
-  --glass-fill-strong: rgba(12, 66, 92, 0.44);
-  --glass-stroke: rgba(40, 220, 255, 0.26);
-  --glass-blur: 20px;
-  --gloss-top: rgba(120, 240, 255, 0.16);
-  --accent: #1ce6ff;
-  --accent-2: #ff4dd2;
-  --accent-soft: rgba(28, 230, 255, 0.18);
-  --text-primary: #e6fbff;
-  --text-secondary: #93cfe0;
-  --shadow-soft: 0 10px 30px -8px rgba(0, 40, 60, 0.6);
-  --bubble-user: linear-gradient(160deg, rgba(28, 230, 255, 0.95), rgba(255, 77, 210, 0.85));
-  --bubble-user-text: #02202b;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(40, 220, 255, 0.2);
-  --blob-a: rgba(28, 230, 255, 0.26);
-  --blob-b: rgba(255, 77, 210, 0.22);
-  --ok: #34d6a8; --ok-soft: rgba(52, 214, 168, 0.18);
-  --warn: #ffce5c; --warn-soft: rgba(255, 206, 92, 0.18);
-  --info: #4bc8e0; --info-soft: rgba(75, 200, 224, 0.18);
-  --danger: #ff5d8f; --danger-soft: rgba(255, 93, 143, 0.18);
-  --muted: #93cfe0; --code-surface: rgba(0, 25, 40, 0.55); --code-ink: #e6fbff;
-}
 
 /* ── EMBER (interactive plasma shader) ────────────────────────────────────── */
-:root[data-theme="ember"] {
-  --bg-base:
-    radial-gradient(120% 90% at 30% 100%, #a8240a 0%, transparent 50%),
-    radial-gradient(120% 100% at 80% 0%, #5a1206 0%, transparent 50%),
-    linear-gradient(160deg, #1c0805 0%, #120402 60%, #070100 100%);
-  --fx-base: #120402;
-  --glass-fill: rgba(90, 30, 14, 0.3);
-  --glass-fill-strong: rgba(120, 42, 18, 0.44);
-  --glass-stroke: rgba(255, 140, 70, 0.26);
-  --glass-blur: 20px;
-  --gloss-top: rgba(255, 180, 110, 0.16);
-  --accent: #ff6a2c;
-  --accent-2: #ffc34d;
-  --accent-soft: rgba(255, 106, 44, 0.18);
-  --text-primary: #ffeede;
-  --text-secondary: #e0b59c;
-  --shadow-soft: 0 10px 30px -10px rgba(40, 8, 0, 0.7);
-  --bubble-user: linear-gradient(160deg, rgba(255, 106, 44, 0.95), rgba(255, 195, 77, 0.9));
-  --bubble-user-text: #1c0602;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(255, 140, 70, 0.2);
-  --blob-a: rgba(255, 106, 44, 0.3);
-  --blob-b: rgba(168, 36, 10, 0.3);
-  --ok: #8bd450; --ok-soft: rgba(139, 212, 80, 0.18);
-  --warn: #ffce5c; --warn-soft: rgba(255, 206, 92, 0.18);
-  --info: #ffb066; --info-soft: rgba(255, 176, 102, 0.18);
-  --danger: #ff5d5d; --danger-soft: rgba(255, 93, 93, 0.18);
-  --muted: #e0b59c; --code-surface: rgba(30, 8, 2, 0.55); --code-ink: #ffeede;
-}
 
 /* ── NORD ─────────────────────────────────────────────────────────────────── */
 :root[data-theme="nord"] {
@@ -574,33 +487,6 @@
 }
 
 /* ── CRIMSON (cosmos shader) ───────────────────────────────────────────────── */
-:root[data-theme="crimson"] {
-  --bg-base:
-    radial-gradient(120% 90% at 30% 0%, #7a0f33 0%, #2a0717 45%, transparent 60%),
-    linear-gradient(160deg, #14040b 0%, #0a0207 60%, #050103 100%);
-  --fx-base: #0a0207;
-  --glass-fill: rgba(90, 20, 45, 0.3);
-  --glass-fill-strong: rgba(110, 26, 56, 0.44);
-  --glass-stroke: rgba(255, 90, 130, 0.26);
-  --glass-blur: 22px;
-  --gloss-top: rgba(255, 150, 180, 0.16);
-  --accent: #ff4d6d;
-  --accent-2: #ff9e5c;
-  --accent-soft: rgba(255, 77, 109, 0.18);
-  --text-primary: #ffe6ec;
-  --text-secondary: #e0a9b8;
-  --shadow-soft: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
-  --bubble-user: linear-gradient(160deg, rgba(255, 77, 109, 0.95), rgba(255, 158, 92, 0.9));
-  --bubble-user-text: #1a0309;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(255, 90, 130, 0.2);
-  --blob-a: rgba(255, 77, 109, 0.3); --blob-b: rgba(150, 20, 60, 0.3);
-  --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.18);
-  --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.18);
-  --info: #ff9e5c; --info-soft: rgba(255, 158, 92, 0.18);
-  --danger: #fb7185; --danger-soft: rgba(251, 113, 133, 0.18);
-  --muted: #e0a9b8; --code-surface: rgba(255, 255, 255, 0.06); --code-ink: #ffe6ec;
-}
 
 /* ── MERCURY (liquid-metal shader) ─────────────────────────────────────────── */
 :root[data-theme="mercury"] {
@@ -686,33 +572,6 @@
 }
 
 /* ── FORGE (lava shader, molten gold) ──────────────────────────────────────── */
-:root[data-theme="forge"] {
-  --bg-base:
-    radial-gradient(120% 90% at 50% 100%, #7a4a05 0%, transparent 50%),
-    linear-gradient(160deg, #160d02 0%, #0e0701 60%, #060300 100%);
-  --fx-base: #0e0701;
-  --glass-fill: rgba(100, 64, 14, 0.3);
-  --glass-fill-strong: rgba(124, 80, 20, 0.44);
-  --glass-stroke: rgba(255, 174, 66, 0.26);
-  --glass-blur: 20px;
-  --gloss-top: rgba(255, 200, 130, 0.16);
-  --accent: #ffae42;
-  --accent-2: #ff7b29;
-  --accent-soft: rgba(255, 174, 66, 0.18);
-  --text-primary: #fff0dd;
-  --text-secondary: #e0bd95;
-  --shadow-soft: 0 10px 30px -10px rgba(30, 16, 0, 0.7);
-  --bubble-user: linear-gradient(160deg, rgba(255, 174, 66, 0.95), rgba(255, 123, 41, 0.9));
-  --bubble-user-text: #1a0d00;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(255, 174, 66, 0.2);
-  --blob-a: rgba(255, 174, 66, 0.3); --blob-b: rgba(168, 97, 10, 0.3);
-  --ok: #b6d450; --ok-soft: rgba(182, 212, 80, 0.18);
-  --warn: #ffce5c; --warn-soft: rgba(255, 206, 92, 0.18);
-  --info: #ffc266; --info-soft: rgba(255, 194, 102, 0.18);
-  --danger: #ff6a4d; --danger-soft: rgba(255, 106, 77, 0.18);
-  --muted: #e0bd95; --code-surface: rgba(22, 13, 0, 0.55); --code-ink: #fff0dd;
-}
 
 /* ── RAINFALL (rain shader) ────────────────────────────────────────────────── */
 :root[data-theme="rainfall"] {
@@ -769,33 +628,6 @@
 }
 
 /* ── LAGOON (liquid shader, tropical) ──────────────────────────────────────── */
-:root[data-theme="lagoon"] {
-  --bg-base:
-    radial-gradient(120% 90% at 30% 0%, #0a6b5a 0%, #033b34 45%, transparent 60%),
-    linear-gradient(180deg, #02231f 0%, #011a17 60%, #00110f 100%);
-  --fx-base: #011a17;
-  --glass-fill: rgba(10, 70, 60, 0.3);
-  --glass-fill-strong: rgba(12, 86, 74, 0.44);
-  --glass-stroke: rgba(47, 224, 192, 0.24);
-  --glass-blur: 20px;
-  --gloss-top: rgba(150, 245, 225, 0.16);
-  --accent: #2fe0c0;
-  --accent-2: #36b0ff;
-  --accent-soft: rgba(47, 224, 192, 0.18);
-  --text-primary: #dffff5;
-  --text-secondary: #9fd8c9;
-  --shadow-soft: 0 10px 30px -10px rgba(0, 30, 25, 0.7);
-  --bubble-user: linear-gradient(160deg, rgba(47, 224, 192, 0.95), rgba(54, 176, 255, 0.9));
-  --bubble-user-text: #02201b;
-  --bubble-ai: rgba(255, 255, 255, 0.06);
-  --bubble-ai-stroke: rgba(47, 224, 192, 0.2);
-  --blob-a: rgba(47, 224, 192, 0.26); --blob-b: rgba(20, 120, 160, 0.26);
-  --ok: #34d6a8; --ok-soft: rgba(52, 214, 168, 0.18);
-  --warn: #ffce5c; --warn-soft: rgba(255, 206, 92, 0.18);
-  --info: #36b0ff; --info-soft: rgba(54, 176, 255, 0.18);
-  --danger: #ff7a90; --danger-soft: rgba(255, 122, 144, 0.18);
-  --muted: #9fd8c9; --code-surface: rgba(0, 25, 20, 0.55); --code-ink: #dffff5;
-}
 
 /* ── TOKYO NIGHT (static) ──────────────────────────────────────────────────── */
 :root[data-theme="tokyonight"] {
