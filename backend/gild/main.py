@@ -13,12 +13,12 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import redact
 from .config import get_settings
 from .db.migrate import init_db
 from .db.settings import get_setting, set_setting
@@ -28,7 +28,6 @@ from .kernel.routes import router as kernel_router
 from .log import get_logger, setup_logging
 from .mcp.client import connect_servers, load_config
 from .net import make_client, set_offline
-from . import redact
 from .paths import ensure_dirs
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider

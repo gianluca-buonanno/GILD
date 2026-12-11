@@ -224,8 +224,8 @@ ollama pull qwen2.5:7b-instruct      # or llama3.2:3b on a smaller GPU
 ### Install and run
 
 ```powershell
-git clone https://github.com/gmbuonanno-ctrl/gild.git
-cd gild
+git clone https://github.com/gianluca-buonanno/GILD.git
+cd GILD
 
 ./tasks.ps1 setup      # provisions Python 3.12, installs backend + frontend deps
 ./tasks.ps1 build      # builds the Next.js static export into the backend

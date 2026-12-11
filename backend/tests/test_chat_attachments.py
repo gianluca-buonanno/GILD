@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from gild.db.engine import SessionLocal
 from gild.db.migrate import init_db
-from gild.modules.chat.backend import attachments, service as chat_service
+from gild.modules.chat.backend import attachments
+from gild.modules.chat.backend import service as chat_service
 from gild.modules.chat.backend.models import ChatAttachment
 from gild.modules.documents.backend import service as docs
 from gild.modules.documents.backend.models import DocChunk, DocSource
